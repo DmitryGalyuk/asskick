@@ -6,6 +6,8 @@ struct MainSplitView: View {
 
     @State private var isShowingNewContact = false
     @State private var isShowingNewEvent = false
+    @State private var isShowingNewSmartList = false
+    @State private var editingSmartList: SmartList?
     @State private var targetedEventId: Int64?
     @State private var dropBannerText: String?
 
@@ -14,9 +16,15 @@ struct MainSplitView: View {
             sidebar
                 .navigationSplitViewColumnWidth(min: 240, ideal: 265, max: 320)
         } content: {
-            ContactsTableView(store: store, onRequestNewContact: {
-                isShowingNewContact = true
-            })
+            ContactsTableView(
+                store: store,
+                onRequestNewContact: {
+                    isShowingNewContact = true
+                },
+                onRequestEditSmartList: { smartList in
+                    editingSmartList = smartList
+                }
+            )
             .navigationSplitViewColumnWidth(min: 340, ideal: 430)
         } detail: {
             ContactInspectorView(store: store)
@@ -29,6 +37,12 @@ struct MainSplitView: View {
         }
         .sheet(isPresented: $isShowingNewEvent) {
             NewEventSheet(store: store)
+        }
+        .sheet(isPresented: $isShowingNewSmartList) {
+            SmartListEditorSheet(store: store)
+        }
+        .sheet(item: $editingSmartList) { smartList in
+            SmartListEditorSheet(store: store, editingList: smartList)
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -136,7 +150,7 @@ struct MainSplitView: View {
                     }
                 }
 
-                Section("База контактов") {
+                Section {
                     sidebarRow(
                         title: "Все контакты",
                         systemImage: "person.3",
@@ -159,6 +173,35 @@ struct MainSplitView: View {
 
                     Label("Давно не касались (30+ дн.)", systemImage: "clock.arrow.circlepath")
                         .tag(SidebarSelection.stale30Days)
+
+                    ForEach(store.smartLists) { smartList in
+                        if let listId = smartList.id {
+                            smartListRow(smartList: smartList, listId: listId)
+                                .tag(SidebarSelection.smartList(listId))
+                                .contextMenu {
+                                    Button("Редактировать") {
+                                        editingSmartList = smartList
+                                    }
+                                    Divider()
+                                    Button("Удалить", role: .destructive) {
+                                        store.deleteSmartList(smartList)
+                                    }
+                                }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("База контактов")
+                        Spacer()
+                        Button {
+                            isShowingNewSmartList = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Создать умный список")
+                    }
                 }
             }
             .listStyle(.sidebar)
@@ -208,17 +251,46 @@ struct MainSplitView: View {
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
     }
 
-    private func sidebarRow(title: String, systemImage: String, badge: Int, badgeColor: Color) -> some View {
+    private func sidebarRow(
+        title: String,
+        systemImage: String,
+        badge: Int,
+        badgeColor: Color,
+        alwaysShowBadge: Bool = false
+    ) -> some View {
         HStack {
             Label(title, systemImage: systemImage)
             Spacer()
-            if badge > 0 {
+            if alwaysShowBadge || badge > 0 {
                 Text("\(badge)")
                     .font(.caption2.bold().monospacedDigit())
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(badgeColor.opacity(0.2))
                     .foregroundStyle(badgeColor == .secondary ? Color.secondary : badgeColor)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+
+    private func smartListRow(smartList: SmartList, listId: Int64) -> some View {
+        HStack {
+            Label(smartList.title, systemImage: smartList.icon)
+                .lineLimit(1)
+            Spacer()
+            if let errorText = store.smartListErrorsById[listId] {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .help(errorText)
+            } else {
+                let count = store.smartListContactIDsById[listId]?.count ?? 0
+                Text("\(count)")
+                    .font(.caption2.bold().monospacedDigit())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.2))
+                    .foregroundStyle(Color.secondary)
                     .clipShape(Capsule())
             }
         }

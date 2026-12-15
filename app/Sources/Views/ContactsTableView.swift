@@ -4,13 +4,16 @@ import SwiftUI
 struct ContactsTableView: View {
     @Bindable var store: CRMStore
     let onRequestNewContact: () -> Void
+    var onRequestEditSmartList: ((SmartList) -> Void)? = nil
 
     @State private var searchText: String = ""
     @State private var locationFilter: String = ""
     @State private var relationshipFilter: RelationshipLevel? = nil
     @State private var stageFilter: ContactStage? = nil
     @State private var interestFilter: InterestQuickFilter = .all
+    @State private var offerReactionFilter: OfferReactionQuickFilter = .all
     @State private var hideDoNotDisturb: Bool = false
+    @State private var saveAsSmartListDraft: SmartListDraftPayload? = nil
 
     @State private var eventTab: EventDetailTab = .participants
     @State private var matchEventLocationOnly: Bool = true
@@ -34,6 +37,9 @@ struct ContactsTableView: View {
             }
         }
         .navigationTitle(navigationTitle)
+        .sheet(item: $saveAsSmartListDraft) { draft in
+            SmartListEditorSheet(store: store, initialSQL: draft.sql)
+        }
     }
 
     private var navigationTitle: String {
@@ -49,6 +55,8 @@ struct ContactsTableView: View {
         case .clients: return "Клиенты"
         case .partners: return "Партнёры"
         case .stale30Days: return "Давно не касались (30+ дн.)"
+        case .smartList(let id):
+            return store.smartLists.first(where: { $0.id == id })?.title ?? "Умный список"
         }
     }
 
@@ -59,34 +67,49 @@ struct ContactsTableView: View {
             filterHeader
             Divider()
 
-            let filtered = filteredContacts
-            if filtered.isEmpty {
+            if case .smartList(let listId) = store.sidebarSelection,
+               let sqlError = store.smartListErrorsById[listId] {
                 ContentUnavailableView {
-                    Label("Контакты не найдены", systemImage: "person.slash")
+                    Label("Ошибка в SQL-запросе списка", systemImage: "exclamationmark.triangle")
                 } description: {
-                    Text("Измените фильтры, строку поиска или добавьте новый контакт.")
+                    Text(sqlError)
                 } actions: {
-                    Button("Новый контакт") {
-                        onRequestNewContact()
-                    }
-                    if hasActiveFilters {
-                        Button("Сбросить фильтры") {
-                            resetFilters()
+                    if let smartList = store.smartLists.first(where: { $0.id == listId }) {
+                        Button("Редактировать запрос") {
+                            onRequestEditSmartList?(smartList)
                         }
                     }
                 }
             } else {
-                List(filtered, selection: Binding(
-                    get: { store.selectedContactId },
-                    set: { store.selectContact($0) }
-                )) { contact in
-                    if let contactId = contact.id {
-                        contactRow(contact: contact, contactId: contactId)
-                            .tag(contactId)
-                            .draggable(contactId)
+                let filtered = filteredContacts
+                if filtered.isEmpty {
+                    ContentUnavailableView {
+                        Label("Контакты не найдены", systemImage: "person.slash")
+                    } description: {
+                        Text("Измените фильтры, строку поиска или добавьте новый контакт.")
+                    } actions: {
+                        Button("Новый контакт") {
+                            onRequestNewContact()
+                        }
+                        if hasActiveFilters {
+                            Button("Сбросить фильтры") {
+                                resetFilters()
+                            }
+                        }
                     }
+                } else {
+                    List(filtered, selection: Binding(
+                        get: { store.selectedContactId },
+                        set: { store.selectContact($0) }
+                    )) { contact in
+                        if let contactId = contact.id {
+                            contactRow(contact: contact, contactId: contactId)
+                                .tag(contactId)
+                                .draggable(contactId)
+                        }
+                    }
+                    .listStyle(.inset)
                 }
-                .listStyle(.inset)
             }
         }
     }
@@ -118,6 +141,31 @@ struct ContactsTableView: View {
                 )
 
                 if hasActiveFilters {
+                    Button {
+                        let baseSQL: String?
+                        if case .smartList(let listId) = store.sidebarSelection {
+                            baseSQL = store.smartLists.first(where: { $0.id == listId })?.sqlQuery
+                        } else {
+                            baseSQL = nil
+                        }
+                        let sql = SmartListSQLService.buildFilterSQL(
+                            sidebarSelection: store.sidebarSelection,
+                            baseSmartListSQL: baseSQL,
+                            searchText: searchText,
+                            locationFilter: locationFilter,
+                            relationshipFilter: relationshipFilter,
+                            stageFilter: stageFilter,
+                            interestFilter: interestFilter,
+                            offerReactionFilter: offerReactionFilter,
+                            hideDoNotDisturb: hideDoNotDisturb
+                        )
+                        saveAsSmartListDraft = SmartListDraftPayload(sql: sql)
+                    } label: {
+                        Label("Сохранить как список", systemImage: "folder.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
                     Button("Сброс") {
                         resetFilters()
                     }
@@ -170,6 +218,15 @@ struct ContactsTableView: View {
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(maxWidth: 150)
+
+                    Picker("Реакция на предложение", selection: $offerReactionFilter) {
+                        ForEach(OfferReactionQuickFilter.allCases, id: \.self) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 185)
 
                     Toggle("Скрыть сложные контакты", isOn: $hideDoNotDisturb)
                         .toggleStyle(.checkbox)
@@ -261,6 +318,9 @@ struct ContactsTableView: View {
                 guard let last = contact.lastInteractionAt else { return true }
                 return last < cutoff
             }
+        case .smartList(let listId):
+            let ids = store.smartListContactIDsById[listId] ?? []
+            base = ids.compactMap { store.contactsById[$0] }
         default:
             base = store.contacts
         }
@@ -301,6 +361,31 @@ struct ContactsTableView: View {
             base = base.filter { $0.interestProduct == .yes || $0.interestBusiness == .yes }
         }
 
+        switch offerReactionFilter {
+        case .all:
+            break
+        case .positive:
+            base = base.filter { contact in
+                guard let id = contact.id else { return false }
+                return store.offerReactionsByContactId[id]?.contains(.positive) == true
+            }
+        case .objection:
+            base = base.filter { contact in
+                guard let id = contact.id else { return false }
+                return store.offerReactionsByContactId[id]?.contains(.objection) == true
+            }
+        case .noReply:
+            base = base.filter { contact in
+                guard let id = contact.id else { return false }
+                return store.offerReactionsByContactId[id]?.contains(.noReply) == true
+            }
+        case .noOffers:
+            base = base.filter { contact in
+                guard let id = contact.id else { return false }
+                return !store.contactsWithOffers.contains(id)
+            }
+        }
+
         if hideDoNotDisturb {
             base = base.filter { !$0.doNotDisturb }
         }
@@ -314,7 +399,13 @@ struct ContactsTableView: View {
     }
 
     private var hasActiveFilters: Bool {
-        !searchText.isEmpty || !locationFilter.isEmpty || relationshipFilter != nil || stageFilter != nil || interestFilter != .all || hideDoNotDisturb
+        !searchText.isEmpty ||
+        !locationFilter.isEmpty ||
+        relationshipFilter != nil ||
+        stageFilter != nil ||
+        interestFilter != .all ||
+        offerReactionFilter != .all ||
+        hideDoNotDisturb
     }
 
     private func resetFilters() {
@@ -323,6 +414,7 @@ struct ContactsTableView: View {
         relationshipFilter = nil
         stageFilter = nil
         interestFilter = .all
+        offerReactionFilter = .all
         hideDoNotDisturb = false
     }
 
@@ -791,20 +883,9 @@ struct ContactsTableView: View {
     }
 }
 
-private enum InterestQuickFilter: CaseIterable {
-    case all
-    case productYes
-    case businessYes
-    case eitherYes
-
-    var title: String {
-        switch self {
-        case .all: return "Интерес: Все"
-        case .productYes: return "Продукт: Да"
-        case .businessYes: return "Бизнес: Да"
-        case .eitherYes: return "Продукт или Бизнес"
-        }
-    }
+private struct SmartListDraftPayload: Identifiable {
+    let id = UUID()
+    let sql: String
 }
 
 private enum EventDetailTab: CaseIterable {

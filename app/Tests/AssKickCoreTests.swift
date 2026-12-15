@@ -249,4 +249,172 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(eventsCount, 2)
         XCTAssertGreaterThanOrEqual(remindersCount, 3)
     }
+
+    // 8. Migration v2_smart_lists seeds starter lists and upgrades existing v1 database without data loss
+    func testSmartListsMigrationAndUpgradePreservesData() throws {
+        let seededLists = try dbManager.dbWriter.read { db in
+            try SmartList.order(Column("sort_order").asc).fetchAll(db)
+        }
+        XCTAssertEqual(seededLists.count, 3)
+        XCTAssertEqual(seededLists.map(\.title), [
+            "Позитив на предложение",
+            "Без предложений",
+            "Возражения по предложениям"
+        ])
+
+        // Simulate upgrading an existing v1 database on disk
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let dbURL = tempDir.appendingPathComponent("asskick_v1.db")
+
+        do {
+            let pool = try DatabasePool(path: dbURL.path)
+            var v1Migrator = DatabaseMigrator()
+            v1Migrator.registerMigration("v1_initial_schema") { db in
+                let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
+                let executableSQL = rawSchema
+                    .components(separatedBy: .newlines)
+                    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("PRAGMA JOURNAL_MODE") }
+                    .joined(separator: "\n")
+                try db.execute(sql: executableSQL)
+            }
+            try v1Migrator.migrate(pool)
+            try pool.write { db in
+                let now = Int64(Date().timeIntervalSince1970)
+                try db.execute(
+                    sql: "INSERT INTO contacts (full_name, created_at, updated_at) VALUES (?, ?, ?)",
+                    arguments: ["Старый Контакт", now, now]
+                )
+            }
+        }
+
+        let upgradedManager = try DatabaseManager(url: dbURL)
+        let (contacts, lists) = try upgradedManager.dbWriter.read { db in
+            (try Contact.fetchAll(db), try SmartList.fetchAll(db))
+        }
+        XCTAssertEqual(contacts.map(\.fullName), ["Старый Контакт"])
+        XCTAssertEqual(lists.count, 3)
+    }
+
+    // 9. SQL validator blocks mutating keywords, multiple statements, and invalid result shapes
+    func testSmartListSQLValidatorAndSafetyChecks() throws {
+        let forbiddenQueries = [
+            "DELETE FROM contacts",
+            "DROP TABLE contacts",
+            "INSERT INTO contacts (full_name, created_at, updated_at) VALUES ('x', 1, 1)",
+            "UPDATE contacts SET full_name = 'hacked'",
+            "ALTER TABLE contacts ADD COLUMN foo TEXT",
+            "ATTACH DATABASE '/tmp/x.db' AS x",
+            "PRAGMA table_info(contacts)",
+            "SELECT id FROM contacts; DROP TABLE contacts;"
+        ]
+
+        for query in forbiddenQueries {
+            XCTAssertThrowsError(try SmartListSQLService.validateAndNormalize(query), "Expected rejection for: \(query)") { error in
+                guard let sqlError = error as? SmartListSQLError else {
+                    return XCTFail("Unexpected error type: \(error)")
+                }
+                switch sqlError {
+                case .forbiddenKeyword, .multipleStatements, .mustStartWithSelectOrWith:
+                    break
+                default:
+                    XCTFail("Unexpected SmartListSQLError \(sqlError) for query: \(query)")
+                }
+            }
+        }
+
+        // Valid SELECT and WITH queries, comments, trailing semicolon, and keyword text inside string literals
+        XCTAssertEqual(
+            try SmartListSQLService.validateAndNormalize("-- comment\nSELECT id FROM contacts WHERE dossier_summary LIKE '%update%';"),
+            "-- comment\nSELECT id FROM contacts WHERE dossier_summary LIKE '%update%'"
+        )
+        XCTAssertEqual(
+            try SmartListSQLService.validateAndNormalize("WITH cte AS (SELECT contact_id FROM offers) SELECT DISTINCT contact_id FROM cte"),
+            "WITH cte AS (SELECT contact_id FROM offers) SELECT DISTINCT contact_id FROM cte"
+        )
+
+        // Execution shape and syntax errors handled softly
+        try dbManager.dbWriter.read { db in
+            XCTAssertThrowsError(try SmartListSQLService.execute(sql: "SELECT id, full_name FROM contacts", in: db)) { error in
+                XCTAssertEqual(error as? SmartListSQLError, .invalidColumnCount(2))
+            }
+            XCTAssertThrowsError(try SmartListSQLService.execute(sql: "SELECT nonexistent_column FROM contacts", in: db)) { error in
+                guard case .sqliteError = error as? SmartListSQLError else {
+                    return XCTFail("Expected sqliteError, got \(error)")
+                }
+            }
+        }
+
+        _ = try dedupService.saveOrMerge(draft: ContactDraft(fullName: "Тест Типа"))
+        try dbManager.dbWriter.read { db in
+            XCTAssertThrowsError(try SmartListSQLService.execute(sql: "SELECT full_name FROM contacts", in: db)) { error in
+                XCTAssertEqual(error as? SmartListSQLError, .invalidColumnType)
+            }
+        }
+    }
+
+    // 10. Custom JOIN execution, FTS5 intersection, CRMStore CRUD, and filter SQL generation
+    func testSmartListJoinExecutionFTSAndFilterGeneration() throws {
+        guard case .created(let anna) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Анна Ковалёва", countryCode: "PL", city: "Варшава", stage: .warming, dossierSummary: "Любит детокс")
+        ), let annaId = anna.id,
+        case .created(let boris) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Борис Волков", countryCode: "DE", city: "Берлин", stage: .pitched, dossierSummary: "Бизнес партнёр")
+        ), let borisId = boris.id,
+        case .created(let clara) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Клара Белова", countryCode: "PL", city: "Краков", stage: .new)
+        ), let claraId = clara.id else {
+            return XCTFail("Failed to create test contacts")
+        }
+
+        try dbManager.dbWriter.write { db in
+            var o1 = Offer(contactId: annaId, topic: "Детокс", reaction: .positive)
+            try o1.insert(db)
+            var o2 = Offer(contactId: borisId, topic: "Бизнес", reaction: .objection)
+            try o2.insert(db)
+        }
+
+        // JOIN query + FTS5 combination
+        let joinSQL = """
+        SELECT DISTINCT c.id
+        FROM contacts c
+        JOIN offers o ON o.contact_id = c.id
+        WHERE o.reaction = 'positive'
+        """
+        let (joinIDs, ftsIDs) = try dbManager.dbWriter.read { db in
+            (
+                try SmartListSQLService.execute(sql: joinSQL, in: db),
+                try dbManager.searchContactIDs(query: "детокс", in: db)
+            )
+        }
+        XCTAssertEqual(joinIDs, [annaId])
+        XCTAssertEqual(Set(joinIDs).intersection(ftsIDs), [annaId])
+
+        // Filter SQL generation for offer reactions and combined filters
+        let positiveSQL = SmartListSQLService.buildFilterSQL(offerReactionFilter: .positive)
+        let objectionSQL = SmartListSQLService.buildFilterSQL(offerReactionFilter: .objection)
+        let noOffersSQL = SmartListSQLService.buildFilterSQL(offerReactionFilter: .noOffers)
+        let combinedSQL = SmartListSQLService.buildFilterSQL(
+            searchText: "детокс",
+            locationFilter: "Варшава",
+            stageFilter: .warming,
+            offerReactionFilter: .positive,
+            hideDoNotDisturb: true
+        )
+
+        try dbManager.dbWriter.read { db in
+            XCTAssertEqual(try SmartListSQLService.execute(sql: positiveSQL, in: db), [annaId])
+            XCTAssertEqual(try SmartListSQLService.execute(sql: objectionSQL, in: db), [borisId])
+            XCTAssertEqual(try SmartListSQLService.execute(sql: noOffersSQL, in: db), [claraId])
+            XCTAssertEqual(try SmartListSQLService.execute(sql: combinedSQL, in: db), [annaId])
+        }
+
+        // CRMStore validation and creation
+        let store = CRMStore(databaseManager: dbManager)
+        XCTAssertThrowsError(try store.createSmartList(title: "Опасный", icon: "star", sqlQuery: "DROP TABLE contacts"))
+        let createdList = try store.createSmartList(title: "Позитив Варшава", icon: "star", sqlQuery: combinedSQL)
+        XCTAssertNotNil(createdList.id)
+        XCTAssertEqual(try store.previewSmartListSQL(createdList.sqlQuery), [annaId])
+    }
 }

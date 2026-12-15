@@ -99,6 +99,54 @@ final class DatabaseManager {
             try db.execute(sql: executableSQL)
         }
 
+        migrator.registerMigration("v2_smart_lists") { db in
+            try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS smart_lists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                icon TEXT NOT NULL DEFAULT 'line.3.horizontal.decrease.circle',
+                sql_query TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+            """)
+
+            let existingCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM smart_lists") ?? 0
+            if existingCount == 0 {
+                let now = Int64(Date().timeIntervalSince1970)
+                let starterLists: [(title: String, icon: String, sqlQuery: String, sortOrder: Int)] = [
+                    (
+                        title: "Позитив на предложение",
+                        icon: "hand.thumbsup",
+                        sqlQuery: "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'positive'",
+                        sortOrder: 0
+                    ),
+                    (
+                        title: "Без предложений",
+                        icon: "tray",
+                        sqlQuery: "SELECT id FROM contacts WHERE id NOT IN (SELECT DISTINCT contact_id FROM offers)",
+                        sortOrder: 1
+                    ),
+                    (
+                        title: "Возражения по предложениям",
+                        icon: "exclamationmark.bubble",
+                        sqlQuery: "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'objection'",
+                        sortOrder: 2
+                    )
+                ]
+
+                for item in starterLists {
+                    try db.execute(
+                        sql: """
+                        INSERT INTO smart_lists (title, icon, sql_query, sort_order, created_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        arguments: [item.title, item.icon, item.sqlQuery, item.sortOrder, now]
+                    )
+                }
+            }
+        }
+
         try migrator.migrate(dbWriter)
     }
 

@@ -14,6 +14,7 @@ enum SidebarSelection: Hashable {
     case clients
     case partners
     case stale30Days
+    case smartList(Int64)
 }
 
 /// Reactive application store backed by GRDB `ValueObservation`.
@@ -33,6 +34,11 @@ final class CRMStore {
     private(set) var pendingSuggestions: [MergeSuggestion] = []
     private(set) var touchesTodayCount: Int = 0
     private(set) var upcomingBirthdays: [UpcomingBirthday] = []
+    private(set) var smartLists: [SmartList] = []
+    private(set) var smartListContactIDsById: [Int64: [Int64]] = [:]
+    private(set) var smartListErrorsById: [Int64: String] = [:]
+    private(set) var offerReactionsByContactId: [Int64: Set<OfferReaction>] = [:]
+    private(set) var contactsWithOffers: Set<Int64> = []
 
     private(set) var selectedContactInteractions: [Interaction] = []
     private(set) var selectedContactOffers: [Offer] = []
@@ -113,6 +119,29 @@ final class CRMStore {
                 .filter(Column("happened_at") >= startOfToday && Column("is_meaningful_touch") == true)
                 .fetchCount(db)
 
+            let offers = try Offer.fetchAll(db)
+            var reactionsByContact: [Int64: Set<OfferReaction>] = [:]
+            var withOffers: Set<Int64> = []
+            for offer in offers {
+                withOffers.insert(offer.contactId)
+                reactionsByContact[offer.contactId, default: []].insert(offer.reaction)
+            }
+
+            let smartLists = try SmartList
+                .order(Column("sort_order").asc, Column("id").asc)
+                .fetchAll(db)
+
+            var smartListIDs: [Int64: [Int64]] = [:]
+            var smartListErrors: [Int64: String] = [:]
+            for list in smartLists {
+                guard let listId = list.id else { continue }
+                do {
+                    smartListIDs[listId] = try SmartListSQLService.execute(sql: list.sqlQuery, in: db)
+                } catch {
+                    smartListErrors[listId] = error.localizedDescription
+                }
+            }
+
             return MainSnapshot(
                 contacts: contacts,
                 phonesByContactId: phonesGrouped,
@@ -120,7 +149,12 @@ final class CRMStore {
                 participantsByEventId: participantsGrouped,
                 reminders: reminders,
                 pendingSuggestions: suggestions,
-                touchesTodayCount: touchesToday
+                touchesTodayCount: touchesToday,
+                smartLists: smartLists,
+                smartListContactIDsById: smartListIDs,
+                smartListErrorsById: smartListErrors,
+                offerReactionsByContactId: reactionsByContact,
+                contactsWithOffers: withOffers
             )
         }
 
@@ -144,6 +178,11 @@ final class CRMStore {
                     self.pendingSuggestions = snapshot.pendingSuggestions
                     self.touchesTodayCount = snapshot.touchesTodayCount
                     self.upcomingBirthdays = birthdays
+                    self.smartLists = snapshot.smartLists
+                    self.smartListContactIDsById = snapshot.smartListContactIDsById
+                    self.smartListErrorsById = snapshot.smartListErrorsById
+                    self.offerReactionsByContactId = snapshot.offerReactionsByContactId
+                    self.contactsWithOffers = snapshot.contactsWithOffers
                 }
             }
         )
@@ -506,6 +545,83 @@ final class CRMStore {
         }
     }
 
+    // MARK: - Smart Lists
+
+    /// Validates and runs a Smart List SQL query without modifying the database.
+    func previewSmartListSQL(_ rawSQL: String) throws -> [Int64] {
+        try databaseManager.dbWriter.read { db in
+            try SmartListSQLService.execute(sql: rawSQL, in: db)
+        }
+    }
+
+    @discardableResult
+    func createSmartList(title: String, icon: String, sqlQuery: String) throws -> SmartList {
+        guard let cleanedTitle = Normalization.nilIfBlank(title) else {
+            throw NSError(
+                domain: "AssKick.SmartList",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Введите название списка."]
+            )
+        }
+
+        let cleanedSQL = try SmartListSQLService.validateAndNormalize(sqlQuery)
+        let normalizedIcon = Normalization.nilIfBlank(icon) ?? "line.3.horizontal.decrease.circle"
+
+        let created = try databaseManager.dbWriter.write { db -> SmartList in
+            _ = try SmartListSQLService.execute(sql: cleanedSQL, in: db)
+            let maxOrder = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(sort_order), -1) FROM smart_lists") ?? -1
+            var list = SmartList(
+                title: cleanedTitle,
+                icon: normalizedIcon,
+                sqlQuery: cleanedSQL,
+                sortOrder: maxOrder + 1
+            )
+            try list.insert(db)
+            return list
+        }
+
+        if let listId = created.id {
+            sidebarSelection = .smartList(listId)
+        }
+        return created
+    }
+
+    func updateSmartList(_ smartList: SmartList, title: String, icon: String, sqlQuery: String) throws {
+        guard let cleanedTitle = Normalization.nilIfBlank(title) else {
+            throw NSError(
+                domain: "AssKick.SmartList",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Введите название списка."]
+            )
+        }
+
+        let cleanedSQL = try SmartListSQLService.validateAndNormalize(sqlQuery)
+        let normalizedIcon = Normalization.nilIfBlank(icon) ?? "line.3.horizontal.decrease.circle"
+
+        try databaseManager.dbWriter.write { db in
+            _ = try SmartListSQLService.execute(sql: cleanedSQL, in: db)
+            var updated = smartList
+            updated.title = cleanedTitle
+            updated.icon = normalizedIcon
+            updated.sqlQuery = cleanedSQL
+            try updated.update(db)
+        }
+    }
+
+    func deleteSmartList(_ smartList: SmartList) {
+        guard let id = smartList.id else { return }
+        do {
+            try databaseManager.dbWriter.write { db in
+                _ = try SmartList.deleteOne(db, key: id)
+            }
+            if sidebarSelection == .smartList(id) {
+                sidebarSelection = .allContacts
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: - Demo Data
 
     func loadDemoData() {
@@ -528,6 +644,11 @@ private struct MainSnapshot {
     let reminders: [Reminder]
     let pendingSuggestions: [MergeSuggestion]
     let touchesTodayCount: Int
+    let smartLists: [SmartList]
+    let smartListContactIDsById: [Int64: [Int64]]
+    let smartListErrorsById: [Int64: String]
+    let offerReactionsByContactId: [Int64: Set<OfferReaction>]
+    let contactsWithOffers: Set<Int64>
 }
 
 private struct DetailSnapshot {
