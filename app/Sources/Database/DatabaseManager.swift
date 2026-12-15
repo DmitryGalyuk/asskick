@@ -147,6 +147,11 @@ final class DatabaseManager {
             }
         }
 
+        migrator.registerMigration("v3_contact_detail_indexes") { db in
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_reminders_contact_id ON reminders(contact_id, is_done, due_at);")
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_event_participants_contact_id ON event_participants(contact_id);")
+        }
+
         try migrator.migrate(dbWriter)
     }
 

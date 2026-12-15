@@ -150,6 +150,8 @@ CREATE TABLE IF NOT EXISTS event_participants (
     PRIMARY KEY (event_id, contact_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_event_participants_contact_id ON event_participants(contact_id);
+
 -- 7. Actionable Tasks & Reminders (Exportable to Apple Calendar .ics)
 CREATE TABLE IF NOT EXISTS reminders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,6 +164,7 @@ CREATE TABLE IF NOT EXISTS reminders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(is_done, due_at);
+CREATE INDEX IF NOT EXISTS idx_reminders_contact_id ON reminders(contact_id, is_done, due_at);
 
 -- 8. Full-Text Search Index (FTS5)
 CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(

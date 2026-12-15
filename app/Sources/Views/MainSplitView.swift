@@ -18,6 +18,7 @@ struct MainSplitView: View {
         } content: {
             ContactsTableView(
                 store: store,
+                inspectorStore: store.inspectorStore,
                 onRequestNewContact: {
                     isShowingNewContact = true
                 },
@@ -27,7 +28,7 @@ struct MainSplitView: View {
             )
             .navigationSplitViewColumnWidth(min: 340, ideal: 430)
         } detail: {
-            ContactInspectorView(store: store)
+            ContactInspectorView(store: store, inspectorStore: store.inspectorStore)
                 .navigationSplitViewColumnWidth(min: 360, ideal: 440)
         }
         .sheet(isPresented: $isShowingNewContact) {

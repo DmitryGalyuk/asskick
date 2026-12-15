@@ -22,11 +22,12 @@ enum SidebarSelection: Hashable {
 final class CRMStore {
     let databaseManager: DatabaseManager
     let deduplicationService: DeduplicationService
+    let inspectorStore: InspectorStore
 
     var sidebarSelection: SidebarSelection = .allContacts
-    var selectedContactId: Int64?
 
     private(set) var contacts: [Contact] = []
+    private(set) var contactsById: [Int64: Contact] = [:]
     private(set) var phonesByContactId: [Int64: [ContactPhone]] = [:]
     private(set) var events: [Event] = []
     private(set) var participantsByEventId: [Int64: [EventParticipant]] = [:]
@@ -40,32 +41,21 @@ final class CRMStore {
     private(set) var offerReactionsByContactId: [Int64: Set<OfferReaction>] = [:]
     private(set) var contactsWithOffers: Set<Int64> = []
 
-    private(set) var selectedContactInteractions: [Interaction] = []
-    private(set) var selectedContactOffers: [Offer] = []
-
     var lastErrorMessage: String?
 
     @ObservationIgnored private var mainCancellable: AnyDatabaseCancellable?
-    @ObservationIgnored private var detailCancellable: AnyDatabaseCancellable?
 
     init(databaseManager: DatabaseManager = .shared) {
         self.databaseManager = databaseManager
         self.deduplicationService = DeduplicationService(databaseManager: databaseManager)
+        self.inspectorStore = InspectorStore(databaseManager: databaseManager)
         startMainObservation()
     }
 
     // MARK: - Derived Lookups
 
-    var contactsById: [Int64: Contact] {
-        Dictionary(uniqueKeysWithValues: contacts.compactMap { contact in
-            guard let id = contact.id else { return nil }
-            return (id, contact)
-        })
-    }
-
-    var selectedContact: Contact? {
-        guard let id = selectedContactId else { return nil }
-        return contactsById[id]
+    var selectedContactId: Int64? {
+        inspectorStore.selectedContactId
     }
 
     var upcomingBirthdayContactIDs: Set<Int64> {
@@ -82,8 +72,7 @@ final class CRMStore {
 
     func selectContact(_ id: Int64?) {
         guard selectedContactId != id else { return }
-        selectedContactId = id
-        startDetailObservation(for: id)
+        inspectorStore.selectContact(id)
     }
 
     private func startMainObservation() {
@@ -171,6 +160,10 @@ final class CRMStore {
                 let birthdays = (try? self.deduplicationService.fetchUpcomingBirthdays(withinDays: 14)) ?? []
                 DispatchQueue.main.async {
                     self.contacts = snapshot.contacts
+                    self.contactsById = Dictionary(uniqueKeysWithValues: snapshot.contacts.compactMap { contact in
+                        guard let id = contact.id else { return nil }
+                        return (id, contact)
+                    })
                     self.phonesByContactId = snapshot.phonesByContactId
                     self.events = snapshot.events
                     self.participantsByEventId = snapshot.participantsByEventId
@@ -188,46 +181,6 @@ final class CRMStore {
         )
     }
 
-    private func startDetailObservation(for contactId: Int64?) {
-        detailCancellable?.cancel()
-        detailCancellable = nil
-
-        guard let contactId else {
-            selectedContactInteractions = []
-            selectedContactOffers = []
-            return
-        }
-
-        let observation = ValueObservation.tracking { db -> DetailSnapshot in
-            let interactions = try Interaction
-                .filter(Column("contact_id") == contactId)
-                .order(Column("happened_at").desc, Column("id").desc)
-                .fetchAll(db)
-
-            let offers = try Offer
-                .filter(Column("contact_id") == contactId)
-                .order(Column("offered_at").desc, Column("id").desc)
-                .fetchAll(db)
-
-            return DetailSnapshot(interactions: interactions, offers: offers)
-        }
-
-        detailCancellable = observation.start(
-            in: databaseManager.dbWriter,
-            scheduling: .immediate,
-            onError: { [weak self] error in
-                DispatchQueue.main.async {
-                    self?.lastErrorMessage = error.localizedDescription
-                }
-            },
-            onChange: { [weak self] snapshot in
-                DispatchQueue.main.async {
-                    self?.selectedContactInteractions = snapshot.interactions
-                    self?.selectedContactOffers = snapshot.offers
-                }
-            }
-        )
-    }
 
     // MARK: - Search
 
@@ -250,6 +203,7 @@ final class CRMStore {
     func updateContact(_ contact: Contact) {
         do {
             _ = try databaseManager.saveContact(contact)
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -258,6 +212,7 @@ final class CRMStore {
     func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
         do {
             _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId)
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -270,6 +225,7 @@ final class CRMStore {
                 _ = try ContactPhone.deleteOne(db, key: phoneId)
                 try databaseManager.syncContactSearchIndex(contactId: phone.contactId, in: db)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -295,6 +251,7 @@ final class CRMStore {
         )
         do {
             _ = try databaseManager.recordInteraction(interaction)
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -313,6 +270,7 @@ final class CRMStore {
                 )
                 try offer.insert(db)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -333,6 +291,7 @@ final class CRMStore {
                 )
                 try reminder.insert(db)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -345,6 +304,7 @@ final class CRMStore {
                 updated.isDone.toggle()
                 try updated.update(db)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -356,6 +316,7 @@ final class CRMStore {
             try databaseManager.dbWriter.write { db in
                 _ = try Reminder.deleteOne(db, key: id)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -420,6 +381,7 @@ final class CRMStore {
                 )
                 try participant.save(db)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -436,6 +398,7 @@ final class CRMStore {
                 )
                 try participant.update(db)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -449,6 +412,7 @@ final class CRMStore {
                     arguments: [eventId, contactId]
                 )
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -528,6 +492,7 @@ final class CRMStore {
             if selectedContactId == suggestion.contactIdB {
                 selectContact(suggestion.contactIdA)
             }
+            inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -629,9 +594,137 @@ final class CRMStore {
             try DemoDataService.loadDemoData(into: databaseManager)
             if selectedContactId == nil, let firstId = contacts.first?.id {
                 selectContact(firstId)
+            } else {
+                inspectorStore.reloadSelectedContact()
             }
         } catch {
             lastErrorMessage = error.localizedDescription
+        }
+    }
+}
+
+@Observable
+final class InspectorStore {
+    let databaseManager: DatabaseManager
+
+    var selectedContactId: Int64?
+    private(set) var contact: Contact?
+    private(set) var phones: [ContactPhone] = []
+    private(set) var interactions: [Interaction] = []
+    private(set) var offers: [Offer] = []
+    private(set) var reminders: [Reminder] = []
+    private(set) var eventParticipants: [EventParticipant] = []
+    private(set) var referredByContact: Contact?
+    private(set) var referredContacts: [Contact] = []
+    var lastErrorMessage: String?
+
+    private var loadTask: Task<Void, Never>?
+    private var generation: UInt = 0
+
+    init(databaseManager: DatabaseManager) {
+        self.databaseManager = databaseManager
+    }
+
+    func selectContact(_ id: Int64?) {
+        guard selectedContactId != id else { return }
+        selectedContactId = id
+        loadContactDetails(for: id)
+    }
+
+    func reloadSelectedContact() {
+        loadContactDetails(for: selectedContactId)
+    }
+
+    private func loadContactDetails(for contactId: Int64?) {
+        loadTask?.cancel()
+        generation &+= 1
+        let currentGeneration = generation
+
+        guard let contactId else {
+            contact = nil
+            phones = []
+            interactions = []
+            offers = []
+            reminders = []
+            eventParticipants = []
+            referredByContact = nil
+            referredContacts = []
+            return
+        }
+
+        contact = nil
+        phones = []
+        interactions = []
+        offers = []
+        reminders = []
+        eventParticipants = []
+        referredByContact = nil
+        referredContacts = []
+
+        loadTask = Task.detached { [weak self, databaseManager] in
+            do {
+                let snapshot = try await databaseManager.dbWriter.read { db -> InspectorSnapshot in
+                    let contact = try Contact.fetchOne(db, key: contactId)
+                    let phones = try ContactPhone
+                        .filter(Column("contact_id") == contactId)
+                        .fetchAll(db)
+                    let interactions = try Interaction
+                        .filter(Column("contact_id") == contactId)
+                        .order(Column("happened_at").desc, Column("id").desc)
+                        .fetchAll(db)
+                    let offers = try Offer
+                        .filter(Column("contact_id") == contactId)
+                        .order(Column("offered_at").desc, Column("id").desc)
+                        .fetchAll(db)
+                    let reminders = try Reminder
+                        .filter(Column("contact_id") == contactId)
+                        .order(Column("is_done").asc, Column("due_at").asc)
+                        .fetchAll(db)
+                    let eventParticipants = try EventParticipant
+                        .filter(Column("contact_id") == contactId)
+                        .fetchAll(db)
+
+                    var referredByContact: Contact?
+                    if let referredByContactId = contact?.referredByContactId {
+                        referredByContact = try Contact.fetchOne(db, key: referredByContactId)
+                    }
+                    let referredContacts = try Contact
+                        .filter(Column("referred_by_contact_id") == contactId)
+                        .order(Column("full_name").asc)
+                        .fetchAll(db)
+
+                    return InspectorSnapshot(
+                        contact: contact,
+                        phones: phones,
+                        interactions: interactions,
+                        offers: offers,
+                        reminders: reminders,
+                        eventParticipants: eventParticipants,
+                        referredByContact: referredByContact,
+                        referredContacts: referredContacts
+                    )
+                }
+
+                await MainActor.run {
+                    guard let self,
+                          self.generation == currentGeneration,
+                          self.selectedContactId == contactId else { return }
+                    self.contact = snapshot.contact
+                    self.phones = snapshot.phones
+                    self.interactions = snapshot.interactions
+                    self.offers = snapshot.offers
+                    self.reminders = snapshot.reminders
+                    self.eventParticipants = snapshot.eventParticipants
+                    self.referredByContact = snapshot.referredByContact
+                    self.referredContacts = snapshot.referredContacts
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self,
+                          self.generation == currentGeneration else { return }
+                    self.lastErrorMessage = error.localizedDescription
+                }
+            }
         }
     }
 }
@@ -651,7 +744,13 @@ private struct MainSnapshot {
     let contactsWithOffers: Set<Int64>
 }
 
-private struct DetailSnapshot {
+private struct InspectorSnapshot {
+    let contact: Contact?
+    let phones: [ContactPhone]
     let interactions: [Interaction]
     let offers: [Offer]
+    let reminders: [Reminder]
+    let eventParticipants: [EventParticipant]
+    let referredByContact: Contact?
+    let referredContacts: [Contact]
 }

@@ -3,6 +3,7 @@ import SwiftUI
 /// Central column displaying contacts, today's tasks, event participants/smart-matching, or duplicate reviews.
 struct ContactsTableView: View {
     @Bindable var store: CRMStore
+    @Bindable var inspectorStore: InspectorStore
     let onRequestNewContact: () -> Void
     var onRequestEditSmartList: ((SmartList) -> Void)? = nil
 
@@ -99,7 +100,7 @@ struct ContactsTableView: View {
                     }
                 } else {
                     List(filtered, selection: Binding(
-                        get: { store.selectedContactId },
+                        get: { inspectorStore.selectedContactId },
                         set: { store.selectContact($0) }
                     )) { contact in
                         if let contactId = contact.id {
@@ -819,19 +820,12 @@ struct ContactsTableView: View {
     private func relativeInteractionText(timestamp: Int64?) -> String {
         guard let timestamp else { return "Не касались" }
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: date, relativeTo: Date())
+        return TableDateFormatters.relative.localizedString(for: date, relativeTo: Date())
     }
 
     private func formatDateTime(_ timestamp: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        return TableDateFormatters.dateTime.string(from: date)
     }
 
     private func birthdayCountdownLabel(_ entry: UpcomingBirthday) -> String {
@@ -881,6 +875,23 @@ struct ContactsTableView: View {
         case .declined: return .red
         }
     }
+}
+
+private enum TableDateFormatters {
+    static let relative: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.unitsStyle = .short
+        return formatter
+    }()
+
+    static let dateTime: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
 }
 
 private struct SmartListDraftPayload: Identifiable {

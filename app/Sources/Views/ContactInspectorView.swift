@@ -4,15 +4,21 @@ import SwiftUI
 /// Right-hand detail inspector for editing the selected contact, tasks, offers, and timeline.
 struct ContactInspectorView: View {
     @Bindable var store: CRMStore
+    @Bindable var inspectorStore: InspectorStore
 
     var body: some View {
-        if let contact = store.selectedContact, let contactId = contact.id {
+        if let contactId = inspectorStore.selectedContactId,
+           let contact = inspectorStore.contact,
+           contact.id == contactId {
             ContactDetailEditor(
                 store: store,
+                inspectorStore: inspectorStore,
                 contact: contact,
                 contactId: contactId
             )
-            .id(contactId)
+        } else if inspectorStore.selectedContactId != nil {
+            ProgressView("Загрузка досье...")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ContentUnavailableView(
                 "Выберите контакт",
@@ -25,6 +31,7 @@ struct ContactInspectorView: View {
 
 private struct ContactDetailEditor: View {
     @Bindable var store: CRMStore
+    @Bindable var inspectorStore: InspectorStore
     let contact: Contact
     let contactId: Int64
 
@@ -58,9 +65,12 @@ private struct ContactDetailEditor: View {
     @State private var quickEntryText: String = ""
 
     @State private var dossierSaveTask: Task<Void, Never>?
+    @State private var referrerSearchText: String = ""
+    @State private var isReferrerSearchPresented: Bool = false
 
-    init(store: CRMStore, contact: Contact, contactId: Int64) {
+    init(store: CRMStore, inspectorStore: InspectorStore, contact: Contact, contactId: Int64) {
         self.store = store
+        self.inspectorStore = inspectorStore
         self.contact = contact
         self.contactId = contactId
 
@@ -106,12 +116,18 @@ private struct ContactDetailEditor: View {
             Divider()
             quickInteractionBar
         }
+        .onChange(of: contact) { _, newContact in
+            applyContact(newContact)
+        }
+        .onAppear {
+            applyContact(contact)
+        }
     }
 
     // MARK: - Header Section
 
     private var headerSection: some View {
-        let phones = store.phonesByContactId[contactId] ?? []
+        let phones = inspectorStore.phones
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -320,9 +336,6 @@ private struct ContactDetailEditor: View {
     // MARK: - Referrals Section
 
     private var referralsSection: some View {
-        let otherContacts = store.contacts.filter { $0.id != contactId }
-        let referredContacts = store.contacts.filter { $0.referredByContactId == contactId }
-
         return VStack(alignment: .leading, spacing: 8) {
             Text("Связи рекомендаций")
                 .font(.headline)
@@ -331,18 +344,24 @@ private struct ContactDetailEditor: View {
                 Text("От кого пришёл:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("От кого пришёл", selection: $referredByContactId) {
-                    Text("Не указан").tag(Int64?.none)
-                    ForEach(otherContacts) { candidate in
-                        if let id = candidate.id {
-                            Text(candidate.fullName).tag(Int64?.some(id))
-                        }
+                Button {
+                    referrerSearchText = ""
+                    isReferrerSearchPresented = true
+                } label: {
+                    HStack {
+                        Text(inspectorStore.referredByContact?.fullName ?? "Не указан")
+                            .lineLimit(1)
+                        Image(systemName: "magnifyingglass")
+                            .font(.caption)
                     }
                 }
-                .labelsHidden()
-                .onChange(of: referredByContactId) { _, _ in persistContactChanges() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .popover(isPresented: $isReferrerSearchPresented) {
+                    referrerSearchPopover
+                }
 
-                if let referrerId = referredByContactId, store.contactsById[referrerId] != nil {
+                if let referrerId = referredByContactId, inspectorStore.referredByContact != nil {
                     Button("Открыть") {
                         store.selectContact(referrerId)
                     }
@@ -351,13 +370,13 @@ private struct ContactDetailEditor: View {
                 }
             }
 
-            if !referredContacts.isEmpty {
+            if !inspectorStore.referredContacts.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Кого рекомендовал:")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     FlowLayout(spacing: 6) {
-                        ForEach(referredContacts) { child in
+                        ForEach(inspectorStore.referredContacts) { child in
                             Button {
                                 store.selectContact(child.id)
                             } label: {
@@ -371,6 +390,39 @@ private struct ContactDetailEditor: View {
                 }
             }
         }
+    }
+
+    private var referrerSearchPopover: some View {
+        let query = referrerSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let matches = store.contacts
+            .filter { $0.id != contactId }
+            .filter { query.isEmpty || $0.fullName.lowercased().contains(query) }
+            .prefix(20)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField("Поиск контакта...", text: $referrerSearchText)
+                .textFieldStyle(.roundedBorder)
+
+            Button("Не указан") {
+                referredByContactId = nil
+                persistContactChanges()
+                isReferrerSearchPresented = false
+            }
+            .buttonStyle(.plain)
+
+            ForEach(matches) { candidate in
+                if let id = candidate.id {
+                    Button(candidate.fullName) {
+                        referredByContactId = id
+                        persistContactChanges()
+                        isReferrerSearchPresented = false
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: 260)
     }
 
     // MARK: - Dossier Section
@@ -408,12 +460,12 @@ private struct ContactDetailEditor: View {
             Text("Реестр предложений")
                 .font(.headline)
 
-            if store.selectedContactOffers.isEmpty {
+            if inspectorStore.offers.isEmpty {
                 Text("Предложений пока не зафиксировано")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(store.selectedContactOffers) { offer in
+                ForEach(inspectorStore.offers) { offer in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text(offer.topic)
@@ -482,7 +534,7 @@ private struct ContactDetailEditor: View {
     // MARK: - Reminders Section
 
     private var remindersSection: some View {
-        let contactReminders = store.reminders.filter { $0.contactId == contactId }
+        let contactReminders = inspectorStore.reminders
 
         return VStack(alignment: .leading, spacing: 8) {
             Text("Задачи по контакту")
@@ -625,17 +677,17 @@ private struct ContactDetailEditor: View {
     private var filteredInteractions: [Interaction] {
         switch timelineFilter {
         case .all:
-            return store.selectedContactInteractions
+            return inspectorStore.interactions
         case .chats:
-            return store.selectedContactInteractions.filter {
+            return inspectorStore.interactions.filter {
                 $0.type == InteractionType.messageIn.rawValue || $0.type == InteractionType.messageOut.rawValue
             }
         case .notes:
-            return store.selectedContactInteractions.filter {
+            return inspectorStore.interactions.filter {
                 $0.type == InteractionType.note.rawValue
             }
         case .touches:
-            return store.selectedContactInteractions.filter { $0.isMeaningfulTouch }
+            return inspectorStore.interactions.filter { $0.isMeaningfulTouch }
         }
     }
 
@@ -667,6 +719,25 @@ private struct ContactDetailEditor: View {
     }
 
     // MARK: - Actions & Helpers
+
+    private func applyContact(_ contact: Contact) {
+        fullName = contact.fullName
+        tgUsername = contact.tgUsername ?? ""
+        igHandle = contact.igHandle ?? ""
+        ccClubId = contact.ccClubId ?? ""
+        countryCode = contact.countryCode ?? ""
+        city = contact.city ?? ""
+        birthDay = contact.birthDay
+        birthMonth = contact.birthMonth
+        birthYearText = contact.birthYear.map(String.init) ?? ""
+        relationshipLevel = contact.relationshipLevel
+        stage = contact.stage
+        interestProduct = contact.interestProduct
+        interestBusiness = contact.interestBusiness
+        doNotDisturb = contact.doNotDisturb
+        referredByContactId = contact.referredByContactId
+        dossierSummary = contact.dossierSummary ?? ""
+    }
 
     private func persistContactChanges() {
         var updated = contact
@@ -756,19 +827,12 @@ private struct ContactDetailEditor: View {
 
     private func formatDate(_ timestamp: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateStyle = .medium
-        return formatter.string(from: date)
+        return InspectorDateFormatters.date.string(from: date)
     }
 
     private func formatDateTime(_ timestamp: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateStyle = .short
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        return InspectorDateFormatters.dateTime.string(from: date)
     }
 
     private func reactionColor(_ reaction: OfferReaction) -> Color {
@@ -787,6 +851,23 @@ private struct ContactDetailEditor: View {
     private func typeTitle(_ raw: String) -> String {
         InteractionType(rawValue: raw)?.localizedTitle ?? raw
     }
+}
+
+private enum InspectorDateFormatters {
+    static let date: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateStyle = .medium
+        return formatter
+    }()
+
+    static let dateTime: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter
+    }()
 }
 
 private enum TimelineFilter: CaseIterable {
