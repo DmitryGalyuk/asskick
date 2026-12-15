@@ -1,0 +1,67 @@
+name: AssKick
+options:
+  bundleIdPrefix: com.asskick
+  deploymentTarget:
+    macOS: "14.0"
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: "6.29.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  AssKickApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources/sql
+        buildPhase: resources
+        type: folder
+    dependencies:
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.asskick.app
+        PRODUCT_NAME: AssKick
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: AssKick
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        COMBINE_HIDPI_IMAGES: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_ALLOWED: YES
+  AssKickTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: Resources/sql
+        buildPhase: resources
+        type: folder
+    dependencies:
+      - target: AssKickApp
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.asskick.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AssKick.app/Contents/MacOS/AssKick"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_ALLOWED: YES
+schemes:
+  AssKickApp:
+    build:
+      targets:
+        AssKickApp: all
+        AssKickTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AssKickTests

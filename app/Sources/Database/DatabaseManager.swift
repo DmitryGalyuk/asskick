@@ -1,0 +1,289 @@
+import Foundation
+import GRDB
+
+private final class BundleToken {}
+
+/// Errors produced by DatabaseManager and SQL resource loading.
+enum DatabaseError: LocalizedError {
+    case sqlResourceNotFound(String)
+    case invalidContactID
+
+    var errorDescription: String? {
+        switch self {
+        case .sqlResourceNotFound(let name):
+            return "SQL resource '\(name).sql' not found in application bundle."
+        case .invalidContactID:
+            return "Contact ID is missing after database operation."
+        }
+    }
+}
+
+/// Loads shared SQL files from `sql/` bundled under `Resources/sql`.
+enum SQLResourceLoader {
+    static func loadSQL(named name: String) throws -> String {
+        let bundles = [Bundle.main, Bundle(for: BundleToken.self)]
+        for bundle in bundles {
+            if let url = bundle.url(forResource: name, withExtension: "sql", subdirectory: "sql")
+                ?? bundle.url(forResource: name, withExtension: "sql") {
+                return try String(contentsOf: url, encoding: .utf8)
+            }
+        }
+        throw DatabaseError.sqlResourceNotFound(name)
+    }
+}
+
+/// Manages SQLite storage, migrations, FTS5 search synchronization, and core writes.
+final class DatabaseManager {
+    static let shared: DatabaseManager = {
+        do {
+            return try DatabaseManager()
+        } catch {
+            fatalError("Failed to initialize AssKick database: \(error)")
+        }
+    }()
+
+    let dbWriter: any DatabaseWriter
+
+    /// Default persistent database path: `~/Library/Application Support/AssKick/asskick.db`.
+    static var defaultDatabaseURL: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return appSupport
+            .appendingPathComponent("AssKick", isDirectory: true)
+            .appendingPathComponent("asskick.db")
+    }
+
+    /// Initializes a persistent WAL-mode database at `url` (defaults to `defaultDatabaseURL`).
+    convenience init(url: URL = DatabaseManager.defaultDatabaseURL) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        var config = Configuration()
+        config.prepareDatabase { db in
+            try db.execute(sql: "PRAGMA foreign_keys = ON;")
+        }
+
+        let pool = try DatabasePool(path: url.path, configuration: config)
+        try self.init(dbWriter: pool)
+    }
+
+    /// Initializes an isolated in-memory database (intended for unit tests and previews).
+    static func inMemory() throws -> DatabaseManager {
+        var config = Configuration()
+        config.prepareDatabase { db in
+            try db.execute(sql: "PRAGMA foreign_keys = ON;")
+        }
+        let queue = try DatabaseQueue(configuration: config)
+        return try DatabaseManager(dbWriter: queue)
+    }
+
+    init(dbWriter: any DatabaseWriter) throws {
+        self.dbWriter = dbWriter
+        try runMigrations()
+    }
+
+    private func runMigrations() throws {
+        var migrator = DatabaseMigrator()
+
+        migrator.registerMigration("v1_initial_schema") { db in
+            let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
+            // PRAGMA journal_mode cannot be altered inside a migration transaction or on :memory: DBs;
+            // WAL mode is managed by DatabasePool outside transactions.
+            let executableSQL = rawSchema
+                .components(separatedBy: .newlines)
+                .filter { line in
+                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                    return !trimmed.hasPrefix("PRAGMA JOURNAL_MODE")
+                }
+                .joined(separator: "\n")
+
+            try db.execute(sql: executableSQL)
+        }
+
+        try migrator.migrate(dbWriter)
+    }
+
+    // MARK: - FTS5 Search Index Synchronization
+
+    /// Rebuilds the `search_index` row for a contact using its profile fields, dossier, and phones.
+    func syncContactSearchIndex(contactId: Int64, in db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM search_index WHERE entity_type = 'contact' AND entity_id = ?",
+            arguments: [contactId]
+        )
+
+        guard let contact = try Contact.fetchOne(db, key: contactId) else {
+            return
+        }
+
+        let phones = try ContactPhone
+            .filter(Column("contact_id") == contactId)
+            .fetchAll(db)
+
+        var parts: [String] = [contact.fullName]
+        let optionalStrings: [String?] = [
+            contact.tgUsername,
+            contact.igHandle,
+            contact.fbUrl,
+            contact.ccClubId,
+            contact.countryCode,
+            contact.city,
+            contact.dossierSummary
+        ]
+        for value in optionalStrings {
+            if let nonBlank = Normalization.nilIfBlank(value) {
+                parts.append(nonBlank)
+            }
+        }
+        for phone in phones {
+            parts.append(phone.phoneE164)
+            parts.append(phone.phoneDigits)
+        }
+
+        let content = parts.joined(separator: " ")
+        try db.execute(
+            sql: """
+            INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+            VALUES ('contact', ?, ?, ?)
+            """,
+            arguments: [contactId, contactId, content]
+        )
+    }
+
+    /// Rebuilds the `search_index` row for a single interaction.
+    func syncInteractionSearchIndex(interaction: Interaction, in db: Database) throws {
+        guard let interactionId = interaction.id else { return }
+
+        try db.execute(
+            sql: "DELETE FROM search_index WHERE entity_type = 'interaction' AND entity_id = ?",
+            arguments: [interactionId]
+        )
+
+        guard let content = Normalization.nilIfBlank(interaction.content) else { return }
+
+        try db.execute(
+            sql: """
+            INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+            VALUES ('interaction', ?, ?, ?)
+            """,
+            arguments: [interactionId, interaction.contactId, content]
+        )
+    }
+
+    /// Removes all `search_index` rows associated with a deleted contact.
+    func removeSearchIndex(forContactId contactId: Int64, in db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM search_index WHERE contact_id = ?",
+            arguments: [contactId]
+        )
+    }
+
+    /// Searches `search_index` (`FTS5`) and returns matching unique `contact_id` values.
+    func searchContactIDs(query: String, in db: Database) throws -> [Int64] {
+        guard let ftsQuery = Normalization.buildFTSPrefixQuery(from: query) else {
+            return []
+        }
+        return try Int64.fetchAll(
+            db,
+            sql: "SELECT DISTINCT contact_id FROM search_index WHERE search_index MATCH ?",
+            arguments: [ftsQuery]
+        )
+    }
+
+    // MARK: - Core Write Helpers
+
+    /// Inserts or updates a contact, reloads trigger-normalized columns, and refreshes FTS5.
+    @discardableResult
+    func saveContact(_ contact: Contact, in db: Database) throws -> Contact {
+        var mutable = contact
+        mutable.updatedAt = Int64(Date().timeIntervalSince1970)
+        try mutable.save(db)
+
+        guard let contactId = mutable.id else {
+            throw DatabaseError.invalidContactID
+        }
+
+        try syncContactSearchIndex(contactId: contactId, in: db)
+        return try Contact.fetchOne(db, key: contactId) ?? mutable
+    }
+
+    @discardableResult
+    func saveContact(_ contact: Contact) throws -> Contact {
+        try dbWriter.write { db in
+            try saveContact(contact, in: db)
+        }
+    }
+
+    /// Deletes a contact and cleans up its `search_index` entries.
+    func deleteContact(id contactId: Int64) throws {
+        try dbWriter.write { db in
+            _ = try Contact.deleteOne(db, key: contactId)
+            try removeSearchIndex(forContactId: contactId, in: db)
+        }
+    }
+
+    /// Normalizes and attaches a phone number to a contact if not already present, then refreshes FTS5.
+    @discardableResult
+    func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64, in db: Database) throws -> ContactPhone? {
+        guard let normalized = Normalization.normalizePhone(rawPhone) else {
+            return nil
+        }
+
+        if let existing = try ContactPhone
+            .filter(Column("phone_digits") == normalized.digits || Column("phone_e164") == normalized.e164)
+            .fetchOne(db) {
+            return existing
+        }
+
+        var phone = ContactPhone(
+            contactId: contactId,
+            phoneE164: normalized.e164,
+            phoneDigits: normalized.digits,
+            label: label
+        )
+        try phone.insert(db)
+        try syncContactSearchIndex(contactId: contactId, in: db)
+        return phone
+    }
+
+    @discardableResult
+    func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) throws -> ContactPhone? {
+        try dbWriter.write { db in
+            try addPhone(rawPhone, label: label, to: contactId, in: db)
+        }
+    }
+
+    /// Records an interaction idempotently by `external_hash`, updates `last_interaction_at`, and updates FTS5.
+    @discardableResult
+    func recordInteraction(_ interaction: Interaction, in db: Database) throws -> (inserted: Bool, interaction: Interaction) {
+        if let hash = Normalization.nilIfBlank(interaction.externalHash),
+           let existing = try Interaction.filter(Column("external_hash") == hash).fetchOne(db) {
+            return (false, existing)
+        }
+
+        var mutable = interaction
+        mutable.externalHash = Normalization.nilIfBlank(interaction.externalHash)
+        try mutable.insert(db)
+
+        if mutable.isMeaningfulTouch {
+            try db.execute(
+                sql: """
+                UPDATE contacts
+                SET last_interaction_at = MAX(COALESCE(last_interaction_at, 0), ?),
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                arguments: [mutable.happenedAt, Int64(Date().timeIntervalSince1970), mutable.contactId]
+            )
+        }
+
+        try syncInteractionSearchIndex(interaction: mutable, in: db)
+        return (true, mutable)
+    }
+
+    @discardableResult
+    func recordInteraction(_ interaction: Interaction) throws -> (inserted: Bool, interaction: Interaction) {
+        try dbWriter.write { db in
+            try recordInteraction(interaction, in: db)
+        }
+    }
+}

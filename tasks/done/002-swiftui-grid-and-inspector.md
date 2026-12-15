@@ -50,12 +50,33 @@
 - При вводе телефона/ника/имени в реальном времени вызывать `DeduplicationService.findMatches`: если найдены совпадения — показывать блок предупреждения со списком кандидатов и кнопками «Открыть существующий» или «Всё равно создать новый».
 
 ## Критерии приёмки
-- [ ] `cd app && xcodegen generate` и `xcodebuild build -scheme AssKickApp -destination 'platform=macOS'` проходят без ошибок и предупреждений компилятора.
-- [ ] Работает создание контакта с проверкой дубликатов, редактирование всех полей карточки и поиск через `FTS5`.
-- [ ] Работает Drag & Drop контакта на мероприятие в левой панели.
-- [ ] Кнопка `📅 .ics` создаёт файл и открывает стандартное окно импорта в Apple Calendar.
+- [x] `cd app && xcodegen generate` и `xcodebuild build -scheme AssKickApp -destination 'platform=macOS'` проходят без ошибок и предупреждений компилятора.
+- [x] Работает создание контакта с проверкой дубликатов, редактирование всех полей карточки и поиск через `FTS5`.
+- [x] Работает Drag & Drop контакта на мероприятие в левой панели.
+- [x] Кнопка `📅 .ics` создаёт файл и открывает стандартное окно импорта в Apple Calendar.
 
 ## Отчёт о выполнении
 - **Сделано:**
+  - Реализован `CalendarExportService` (генерация RFC 5545 `.ics` в `/tmp/asskick_reminder_<id>.ics` с `SUMMARY`, `DTSTART`/`DTEND` в локальной таймзоне длительностью 30 мин, `DESCRIPTION`, `VALARM` `TRIGGER:-PT15M` и открытием через `NSWorkspace.shared.open`).
+  - Реализован реактивный стор `CRMStore` на `GRDB.ValueObservation` и сервис `DemoDataService` (`Загрузить демо-данные` — 6+ тестовых контактов, мероприятия, задачи, предложения, взаимодействия и потенциальный дубль).
+  - Построен трёхколоночный интерфейс на `NavigationSplitView`:
+    - `MainSplitView` + `NewEventSheet`: виджет ритма `Касаний сегодня: X / 100`, разделы «Фокус» (`Задачи на сегодня`, `Ближайшие дни рождения`, `Потенциальные дубли`), «Активные мероприятия» (создание мероприятия и `.dropDestination(for: Int64.self)` для Drag & Drop контактов), «База контактов» (все сегменты) и кнопки `+ Новый контакт` / `Загрузить демо-данные`.
+    - `ContactsTableView`: полнотекстовый поиск через `search_index` (`FTS5`), панель быстрых фильтров (страна/город, глубина отношений, этап, интерес, чекбокс «Скрыть сложные контакты»), `.draggable(contactId)` с иконкой 🎂 и относительным временем касания, режим «Задачи на сегодня» с чекбоксом и кнопкой `📅 .ics`, режим мероприятия с вкладками «Участники» (смена статуса в 1 клик) и «Умный подбор» (фильтр локации и исключение `do_not_disturb`), а также разбор потенциальных дублей.
+    - `ContactInspectorView`: редактирование шапки, телефонов, кнопок `tg://resolve?domain=...` и `https://wa.me/...`, дня рождения (день, месяц, опциональный год), статусов, связей рекомендаций («От кого пришёл» / «Кого рекомендовал»), досье с автосохранением, реестра предложений (`offers`), задач по контакту с `📅 .ics`, единой ленты с фильтрами и полем быстрого ввода.
+    - `NewContactSheet`: форма нового контакта с live-поиском дубликатов через `DeduplicationService.findMatches` и кнопками «Открыть существующий» / «Всё равно создать новый».
+  - Дополнительно добавлены unit-тесты для `CalendarExportService` и `DemoDataService` (всего 7/7 тестов проходят).
 - **Изменённые файлы:**
+  - `app/Sources/AssKickApp.swift`
+  - `app/Sources/Services/CalendarExportService.swift`
+  - `app/Sources/Services/CRMStore.swift`
+  - `app/Sources/Services/DemoDataService.swift`
+  - `app/Sources/Services/TransferableContactID.swift`
+  - `app/Sources/Views/MainSplitView.swift`
+  - `app/Sources/Views/ContactsTableView.swift`
+  - `app/Sources/Views/ContactInspectorView.swift`
+  - `app/Sources/Views/NewContactSheet.swift`
+  - `app/Sources/Views/NewEventSheet.swift`
+  - `app/Tests/AssKickCoreTests.swift`
 - **Нюансы / Техдолг:**
+  - Для поддержки `.draggable(contactId)` и `.dropDestination(for: Int64.self)` добавлено расширение `Int64: @retroactive Transferable` через `ProxyRepresentation` в `TransferableContactID.swift`.
+  - В `xcodebuild build` присутствует стандартное системное предупреждение `appintentsmetadataprocessor` об отсутствии `AppIntents.framework`, предупреждений компилятора Swift/Clang нет.

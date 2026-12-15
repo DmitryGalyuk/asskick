@@ -1,0 +1,293 @@
+import SwiftUI
+
+/// Root three-column macOS CRM workspace.
+struct MainSplitView: View {
+    @Bindable var store: CRMStore
+
+    @State private var isShowingNewContact = false
+    @State private var isShowingNewEvent = false
+    @State private var targetedEventId: Int64?
+    @State private var dropBannerText: String?
+
+    var body: some View {
+        NavigationSplitView {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 240, ideal: 265, max: 320)
+        } content: {
+            ContactsTableView(store: store, onRequestNewContact: {
+                isShowingNewContact = true
+            })
+            .navigationSplitViewColumnWidth(min: 340, ideal: 430)
+        } detail: {
+            ContactInspectorView(store: store)
+                .navigationSplitViewColumnWidth(min: 360, ideal: 440)
+        }
+        .sheet(isPresented: $isShowingNewContact) {
+            NewContactSheet(store: store) { contactId in
+                store.selectContact(contactId)
+            }
+        }
+        .sheet(isPresented: $isShowingNewEvent) {
+            NewEventSheet(store: store)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    isShowingNewContact = true
+                } label: {
+                    Label("Новый контакт", systemImage: "person.badge.plus")
+                }
+
+                Menu {
+                    Button("Создать мероприятие...") {
+                        isShowingNewEvent = true
+                    }
+                    Divider()
+                    Button("Загрузить демо-данные") {
+                        store.loadDemoData()
+                    }
+                } label: {
+                    Label("Действия", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if let dropBannerText {
+                Text(dropBannerText)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 4)
+                    .padding(16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .alert("Ошибка", isPresented: Binding(
+            get: { store.lastErrorMessage != nil },
+            set: { if !$0 { store.lastErrorMessage = nil } }
+        )) {
+            Button("ОК", role: .cancel) {
+                store.lastErrorMessage = nil
+            }
+        } message: {
+            Text(store.lastErrorMessage ?? "")
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            rhythmHeader
+
+            List(selection: $store.sidebarSelection) {
+                Section("Фокус") {
+                    sidebarRow(
+                        title: "Задачи на сегодня",
+                        systemImage: "checklist",
+                        badge: store.activeTodayOrOverdueRemindersCount,
+                        badgeColor: .orange
+                    )
+                    .tag(SidebarSelection.todayTasks)
+
+                    sidebarRow(
+                        title: "Ближайшие дни рождения",
+                        systemImage: "birthday.cake",
+                        badge: store.upcomingBirthdays.count,
+                        badgeColor: .pink
+                    )
+                    .tag(SidebarSelection.upcomingBirthdays)
+
+                    if !store.pendingSuggestions.isEmpty {
+                        sidebarRow(
+                            title: "Потенциальные дубли",
+                            systemImage: "person.2.badge.gearshape",
+                            badge: store.pendingSuggestions.count,
+                            badgeColor: .yellow
+                        )
+                        .tag(SidebarSelection.mergeSuggestions)
+                    }
+                }
+
+                Section {
+                    if store.events.isEmpty {
+                        Text("Нет активных мероприятий")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.events) { event in
+                            if let eventId = event.id {
+                                eventRow(event: event, eventId: eventId)
+                                    .tag(SidebarSelection.event(eventId))
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("Активные мероприятия")
+                        Spacer()
+                        Button {
+                            isShowingNewEvent = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Создать мероприятие")
+                    }
+                }
+
+                Section("База контактов") {
+                    sidebarRow(
+                        title: "Все контакты",
+                        systemImage: "person.3",
+                        badge: store.contacts.count,
+                        badgeColor: .secondary
+                    )
+                    .tag(SidebarSelection.allContacts)
+
+                    Label("Тёплые (продукт)", systemImage: "heart")
+                        .tag(SidebarSelection.warmProduct)
+
+                    Label("Тёплые (бизнес)", systemImage: "briefcase")
+                        .tag(SidebarSelection.warmBusiness)
+
+                    Label("Клиенты", systemImage: "bag")
+                        .tag(SidebarSelection.clients)
+
+                    Label("Партнёры", systemImage: "star")
+                        .tag(SidebarSelection.partners)
+
+                    Label("Давно не касались (30+ дн.)", systemImage: "clock.arrow.circlepath")
+                        .tag(SidebarSelection.stale30Days)
+                }
+            }
+            .listStyle(.sidebar)
+
+            Divider()
+
+            VStack(spacing: 8) {
+                Button {
+                    isShowingNewContact = true
+                } label: {
+                    Label("+ Новый контакт", systemImage: "person.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+
+                Button {
+                    store.loadDemoData()
+                } label: {
+                    Label("Загрузить демо-данные", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .padding(12)
+        }
+    }
+
+    private var rhythmHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Касаний сегодня:")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(store.touchesTodayCount) / 100")
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundStyle(store.touchesTodayCount >= 100 ? .green : .primary)
+            }
+
+            ProgressView(value: Double(min(store.touchesTodayCount, 100)), total: 100.0)
+                .tint(store.touchesTodayCount >= 100 ? .green : .accentColor)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
+    }
+
+    private func sidebarRow(title: String, systemImage: String, badge: Int, badgeColor: Color) -> some View {
+        HStack {
+            Label(title, systemImage: systemImage)
+            Spacer()
+            if badge > 0 {
+                Text("\(badge)")
+                    .font(.caption2.bold().monospacedDigit())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(badgeColor.opacity(0.2))
+                    .foregroundStyle(badgeColor == .secondary ? Color.secondary : badgeColor)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+
+    private func eventRow(event: Event, eventId: Int64) -> some View {
+        let count = store.participantsByEventId[eventId]?.count ?? 0
+        let icon = event.eventType == .marathon ? "flag.checkered" : "calendar.badge.clock"
+
+        return HStack {
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(event.title)
+                        .lineLimit(1)
+                    if event.format == .offline, let city = Normalization.nilIfBlank(event.city) {
+                        Text("Оффлайн · \(city)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(event.format.localizedTitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } icon: {
+                Image(systemName: icon)
+            }
+
+            Spacer()
+
+            if count > 0 {
+                Text("\(count)")
+                    .font(.caption2.monospacedDigit())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor.opacity(0.15))
+                    .clipShape(Capsule())
+            }
+        }
+        .padding(.vertical, 2)
+        .padding(.horizontal, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(targetedEventId == eventId ? Color.accentColor.opacity(0.22) : Color.clear)
+        )
+        .dropDestination(for: Int64.self) { droppedContactIds, _ in
+            guard !droppedContactIds.isEmpty else { return false }
+            for contactId in droppedContactIds {
+                store.addParticipant(contactId: contactId, to: eventId, status: .candidate)
+            }
+            if let firstId = droppedContactIds.first, let contact = store.contactsById[firstId] {
+                showDropBanner("\(contact.fullName) добавлен(а) в «\(event.title)»")
+            }
+            return true
+        } isTargeted: { isTargeted in
+            targetedEventId = isTargeted ? eventId : (targetedEventId == eventId ? nil : targetedEventId)
+        }
+    }
+
+    private func showDropBanner(_ text: String) {
+        withAnimation {
+            dropBannerText = text
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            withAnimation {
+                if dropBannerText == text {
+                    dropBannerText = nil
+                }
+            }
+        }
+    }
+}

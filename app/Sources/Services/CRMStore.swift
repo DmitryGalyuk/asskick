@@ -1,0 +1,536 @@
+import Foundation
+import GRDB
+import Observation
+
+/// Navigation target selected in the left sidebar.
+enum SidebarSelection: Hashable {
+    case todayTasks
+    case upcomingBirthdays
+    case mergeSuggestions
+    case event(Int64)
+    case allContacts
+    case warmProduct
+    case warmBusiness
+    case clients
+    case partners
+    case stale30Days
+}
+
+/// Reactive application store backed by GRDB `ValueObservation`.
+@Observable
+final class CRMStore {
+    let databaseManager: DatabaseManager
+    let deduplicationService: DeduplicationService
+
+    var sidebarSelection: SidebarSelection = .allContacts
+    var selectedContactId: Int64?
+
+    private(set) var contacts: [Contact] = []
+    private(set) var phonesByContactId: [Int64: [ContactPhone]] = [:]
+    private(set) var events: [Event] = []
+    private(set) var participantsByEventId: [Int64: [EventParticipant]] = [:]
+    private(set) var reminders: [Reminder] = []
+    private(set) var pendingSuggestions: [MergeSuggestion] = []
+    private(set) var touchesTodayCount: Int = 0
+    private(set) var upcomingBirthdays: [UpcomingBirthday] = []
+
+    private(set) var selectedContactInteractions: [Interaction] = []
+    private(set) var selectedContactOffers: [Offer] = []
+
+    var lastErrorMessage: String?
+
+    @ObservationIgnored private var mainCancellable: AnyDatabaseCancellable?
+    @ObservationIgnored private var detailCancellable: AnyDatabaseCancellable?
+
+    init(databaseManager: DatabaseManager = .shared) {
+        self.databaseManager = databaseManager
+        self.deduplicationService = DeduplicationService(databaseManager: databaseManager)
+        startMainObservation()
+    }
+
+    // MARK: - Derived Lookups
+
+    var contactsById: [Int64: Contact] {
+        Dictionary(uniqueKeysWithValues: contacts.compactMap { contact in
+            guard let id = contact.id else { return nil }
+            return (id, contact)
+        })
+    }
+
+    var selectedContact: Contact? {
+        guard let id = selectedContactId else { return nil }
+        return contactsById[id]
+    }
+
+    var upcomingBirthdayContactIDs: Set<Int64> {
+        Set(upcomingBirthdays.compactMap { $0.contact.id })
+    }
+
+    var activeTodayOrOverdueRemindersCount: Int {
+        let endOfToday = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: Date()) ?? Date()
+        let cutoff = Int64(endOfToday.timeIntervalSince1970)
+        return reminders.filter { !$0.isDone && $0.dueAt <= cutoff }.count
+    }
+
+    // MARK: - Selection & Detail Observation
+
+    func selectContact(_ id: Int64?) {
+        guard selectedContactId != id else { return }
+        selectedContactId = id
+        startDetailObservation(for: id)
+    }
+
+    private func startMainObservation() {
+        let observation = ValueObservation.tracking { db -> MainSnapshot in
+            let contacts = try Contact
+                .order(Column("updated_at").desc, Column("full_name").asc)
+                .fetchAll(db)
+
+            let phones = try ContactPhone.fetchAll(db)
+            let phonesGrouped = Dictionary(grouping: phones, by: \.contactId)
+
+            let events = try Event
+                .filter(Column("is_active") == true)
+                .order(Column("starts_at").asc, Column("created_at").desc)
+                .fetchAll(db)
+
+            let participants = try EventParticipant
+                .order(Column("updated_at").desc)
+                .fetchAll(db)
+            let participantsGrouped = Dictionary(grouping: participants, by: \.eventId)
+
+            let reminders = try Reminder
+                .order(Column("is_done").asc, Column("due_at").asc)
+                .fetchAll(db)
+
+            let suggestions = try MergeSuggestion
+                .filter(Column("status") == MergeSuggestionStatus.pending.rawValue)
+                .order(Column("confidence").desc, Column("created_at").desc)
+                .fetchAll(db)
+
+            let startOfToday = Int64(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
+            let touchesToday = try Interaction
+                .filter(Column("happened_at") >= startOfToday && Column("is_meaningful_touch") == true)
+                .fetchCount(db)
+
+            return MainSnapshot(
+                contacts: contacts,
+                phonesByContactId: phonesGrouped,
+                events: events,
+                participantsByEventId: participantsGrouped,
+                reminders: reminders,
+                pendingSuggestions: suggestions,
+                touchesTodayCount: touchesToday
+            )
+        }
+
+        mainCancellable = observation.start(
+            in: databaseManager.dbWriter,
+            scheduling: .immediate,
+            onError: { [weak self] error in
+                DispatchQueue.main.async {
+                    self?.lastErrorMessage = error.localizedDescription
+                }
+            },
+            onChange: { [weak self] snapshot in
+                guard let self else { return }
+                let birthdays = (try? self.deduplicationService.fetchUpcomingBirthdays(withinDays: 14)) ?? []
+                DispatchQueue.main.async {
+                    self.contacts = snapshot.contacts
+                    self.phonesByContactId = snapshot.phonesByContactId
+                    self.events = snapshot.events
+                    self.participantsByEventId = snapshot.participantsByEventId
+                    self.reminders = snapshot.reminders
+                    self.pendingSuggestions = snapshot.pendingSuggestions
+                    self.touchesTodayCount = snapshot.touchesTodayCount
+                    self.upcomingBirthdays = birthdays
+                }
+            }
+        )
+    }
+
+    private func startDetailObservation(for contactId: Int64?) {
+        detailCancellable?.cancel()
+        detailCancellable = nil
+
+        guard let contactId else {
+            selectedContactInteractions = []
+            selectedContactOffers = []
+            return
+        }
+
+        let observation = ValueObservation.tracking { db -> DetailSnapshot in
+            let interactions = try Interaction
+                .filter(Column("contact_id") == contactId)
+                .order(Column("happened_at").desc, Column("id").desc)
+                .fetchAll(db)
+
+            let offers = try Offer
+                .filter(Column("contact_id") == contactId)
+                .order(Column("offered_at").desc, Column("id").desc)
+                .fetchAll(db)
+
+            return DetailSnapshot(interactions: interactions, offers: offers)
+        }
+
+        detailCancellable = observation.start(
+            in: databaseManager.dbWriter,
+            scheduling: .immediate,
+            onError: { [weak self] error in
+                DispatchQueue.main.async {
+                    self?.lastErrorMessage = error.localizedDescription
+                }
+            },
+            onChange: { [weak self] snapshot in
+                DispatchQueue.main.async {
+                    self?.selectedContactInteractions = snapshot.interactions
+                    self?.selectedContactOffers = snapshot.offers
+                }
+            }
+        )
+    }
+
+    // MARK: - Search
+
+    func searchContactIDs(query: String) -> Set<Int64> {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        do {
+            let ids = try databaseManager.dbWriter.read { db in
+                try databaseManager.searchContactIDs(query: trimmed, in: db)
+            }
+            return Set(ids)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return []
+        }
+    }
+
+    // MARK: - Contact Actions
+
+    func updateContact(_ contact: Contact) {
+        do {
+            _ = try databaseManager.saveContact(contact)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
+        do {
+            _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func deletePhone(_ phone: ContactPhone) {
+        guard let phoneId = phone.id else { return }
+        do {
+            try databaseManager.dbWriter.write { db in
+                _ = try ContactPhone.deleteOne(db, key: phoneId)
+                try databaseManager.syncContactSearchIndex(contactId: phone.contactId, in: db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Interactions & Offers
+
+    func addInteraction(
+        contactId: Int64,
+        source: InteractionSource = .manual,
+        type: InteractionType,
+        content: String,
+        isMeaningfulTouch: Bool
+    ) {
+        guard let cleaned = Normalization.nilIfBlank(content) else { return }
+        let interaction = Interaction(
+            contactId: contactId,
+            source: source.rawValue,
+            type: type.rawValue,
+            content: cleaned,
+            happenedAt: Int64(Date().timeIntervalSince1970),
+            isMeaningfulTouch: isMeaningfulTouch
+        )
+        do {
+            _ = try databaseManager.recordInteraction(interaction)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func addOffer(contactId: Int64, topic: String, reaction: OfferReaction, note: String?) {
+        guard let cleanedTopic = Normalization.nilIfBlank(topic) else { return }
+        do {
+            try databaseManager.dbWriter.write { db in
+                var offer = Offer(
+                    contactId: contactId,
+                    offeredAt: Int64(Date().timeIntervalSince1970),
+                    topic: cleanedTopic,
+                    reaction: reaction,
+                    note: Normalization.nilIfBlank(note)
+                )
+                try offer.insert(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Reminders & ICS Export
+
+    func addReminder(contactId: Int64, title: String, dueAt: Date) {
+        guard let cleanedTitle = Normalization.nilIfBlank(title) else { return }
+        do {
+            try databaseManager.dbWriter.write { db in
+                var reminder = Reminder(
+                    contactId: contactId,
+                    dueAt: Int64(dueAt.timeIntervalSince1970),
+                    title: cleanedTitle,
+                    isDone: false,
+                    source: "manual"
+                )
+                try reminder.insert(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func toggleReminderDone(_ reminder: Reminder) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                var updated = reminder
+                updated.isDone.toggle()
+                try updated.update(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteReminder(_ reminder: Reminder) {
+        guard let id = reminder.id else { return }
+        do {
+            try databaseManager.dbWriter.write { db in
+                _ = try Reminder.deleteOne(db, key: id)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func exportReminderToCalendar(_ reminder: Reminder) {
+        guard let contact = contactsById[reminder.contactId] else { return }
+        let phones = phonesByContactId[reminder.contactId] ?? []
+        do {
+            _ = try CalendarExportService.exportReminder(reminder, contact: contact, phones: phones, openInCalendar: true)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Events & Participants
+
+    @discardableResult
+    func createEvent(
+        title: String,
+        eventType: EventType,
+        format: EventFormat,
+        countryCode: String?,
+        city: String?,
+        startsAt: Date?,
+        description: String?
+    ) -> Event? {
+        guard let cleanedTitle = Normalization.nilIfBlank(title) else { return nil }
+        do {
+            let created = try databaseManager.dbWriter.write { db -> Event in
+                var event = Event(
+                    title: cleanedTitle,
+                    eventType: eventType,
+                    format: format,
+                    countryCode: Normalization.nilIfBlank(countryCode)?.uppercased(),
+                    city: Normalization.nilIfBlank(city),
+                    startsAt: startsAt.map { Int64($0.timeIntervalSince1970) },
+                    description: Normalization.nilIfBlank(description),
+                    isActive: true
+                )
+                try event.insert(db)
+                return event
+            }
+            if let eventId = created.id {
+                sidebarSelection = .event(eventId)
+            }
+            return created
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    func addParticipant(contactId: Int64, to eventId: Int64, status: ParticipantStatus = .candidate) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                let participant = EventParticipant(
+                    eventId: eventId,
+                    contactId: contactId,
+                    status: status.rawValue,
+                    updatedAt: Int64(Date().timeIntervalSince1970)
+                )
+                try participant.save(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func updateParticipantStatus(eventId: Int64, contactId: Int64, status: ParticipantStatus) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                let participant = EventParticipant(
+                    eventId: eventId,
+                    contactId: contactId,
+                    status: status.rawValue,
+                    updatedAt: Int64(Date().timeIntervalSince1970)
+                )
+                try participant.update(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func removeParticipant(eventId: Int64, contactId: Int64) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                try db.execute(
+                    sql: "DELETE FROM event_participants WHERE event_id = ? AND contact_id = ?",
+                    arguments: [eventId, contactId]
+                )
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Merge Suggestions
+
+    func mergeSuggestion(_ suggestion: MergeSuggestion) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                guard var primary = try Contact.fetchOne(db, key: suggestion.contactIdA),
+                      let secondary = try Contact.fetchOne(db, key: suggestion.contactIdB) else {
+                    var updatedSuggestion = suggestion
+                    updatedSuggestion.status = .dismissed
+                    try updatedSuggestion.update(db)
+                    return
+                }
+
+                // Fill empty fields from secondary into primary
+                primary.tgUsername = Normalization.nilIfBlank(primary.tgUsername) ?? secondary.tgUsername
+                primary.tgId = Normalization.nilIfBlank(primary.tgId) ?? secondary.tgId
+                primary.waJid = Normalization.nilIfBlank(primary.waJid) ?? secondary.waJid
+                primary.igHandle = Normalization.nilIfBlank(primary.igHandle) ?? secondary.igHandle
+                primary.fbUrl = Normalization.nilIfBlank(primary.fbUrl) ?? secondary.fbUrl
+                primary.ccClubId = Normalization.nilIfBlank(primary.ccClubId) ?? secondary.ccClubId
+                primary.countryCode = Normalization.nilIfBlank(primary.countryCode) ?? secondary.countryCode
+                primary.city = Normalization.nilIfBlank(primary.city) ?? secondary.city
+                if let secDossier = Normalization.nilIfBlank(secondary.dossierSummary) {
+                    if let primDossier = Normalization.nilIfBlank(primary.dossierSummary) {
+                        primary.dossierSummary = "\(primDossier)\n\(secDossier)"
+                    } else {
+                        primary.dossierSummary = secDossier
+                    }
+                }
+                if primary.birthDay == nil && primary.birthMonth == nil {
+                    primary.birthDay = secondary.birthDay
+                    primary.birthMonth = secondary.birthMonth
+                    primary.birthYear = primary.birthYear ?? secondary.birthYear
+                }
+
+                // Reassign child records from secondary to primary
+                try db.execute(
+                    sql: "UPDATE OR IGNORE contact_phones SET contact_id = ? WHERE contact_id = ?",
+                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
+                )
+                try db.execute(
+                    sql: "UPDATE interactions SET contact_id = ? WHERE contact_id = ?",
+                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
+                )
+                try db.execute(
+                    sql: "UPDATE offers SET contact_id = ? WHERE contact_id = ?",
+                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
+                )
+                try db.execute(
+                    sql: "UPDATE reminders SET contact_id = ? WHERE contact_id = ?",
+                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
+                )
+                try db.execute(
+                    sql: "UPDATE OR IGNORE event_participants SET contact_id = ? WHERE contact_id = ?",
+                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
+                )
+                try db.execute(
+                    sql: "UPDATE contacts SET referred_by_contact_id = ? WHERE referred_by_contact_id = ?",
+                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
+                )
+
+                var updatedSuggestion = suggestion
+                updatedSuggestion.status = .merged
+                try updatedSuggestion.update(db)
+
+                _ = try databaseManager.saveContact(primary, in: db)
+                _ = try Contact.deleteOne(db, key: suggestion.contactIdB)
+                try databaseManager.removeSearchIndex(forContactId: suggestion.contactIdB, in: db)
+                try databaseManager.syncContactSearchIndex(contactId: suggestion.contactIdA, in: db)
+            }
+
+            if selectedContactId == suggestion.contactIdB {
+                selectContact(suggestion.contactIdA)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func dismissSuggestion(_ suggestion: MergeSuggestion) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                var updated = suggestion
+                updated.status = .dismissed
+                try updated.update(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Demo Data
+
+    func loadDemoData() {
+        do {
+            try DemoDataService.loadDemoData(into: databaseManager)
+            if selectedContactId == nil, let firstId = contacts.first?.id {
+                selectContact(firstId)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct MainSnapshot {
+    let contacts: [Contact]
+    let phonesByContactId: [Int64: [ContactPhone]]
+    let events: [Event]
+    let participantsByEventId: [Int64: [EventParticipant]]
+    let reminders: [Reminder]
+    let pendingSuggestions: [MergeSuggestion]
+    let touchesTodayCount: Int
+}
+
+private struct DetailSnapshot {
+    let interactions: [Interaction]
+    let offers: [Offer]
+}

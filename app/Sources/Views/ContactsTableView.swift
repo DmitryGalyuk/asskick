@@ -1,0 +1,820 @@
+import SwiftUI
+
+/// Central column displaying contacts, today's tasks, event participants/smart-matching, or duplicate reviews.
+struct ContactsTableView: View {
+    @Bindable var store: CRMStore
+    let onRequestNewContact: () -> Void
+
+    @State private var searchText: String = ""
+    @State private var locationFilter: String = ""
+    @State private var relationshipFilter: RelationshipLevel? = nil
+    @State private var stageFilter: ContactStage? = nil
+    @State private var interestFilter: InterestQuickFilter = .all
+    @State private var hideDoNotDisturb: Bool = false
+
+    @State private var eventTab: EventDetailTab = .participants
+    @State private var matchEventLocationOnly: Bool = true
+    @State private var showCompletedReminders: Bool = false
+
+    var body: some View {
+        Group {
+            switch store.sidebarSelection {
+            case .todayTasks:
+                todayTasksView
+            case .mergeSuggestions:
+                mergeSuggestionsView
+            case .event(let eventId):
+                if let event = store.events.first(where: { $0.id == eventId }) {
+                    eventDetailView(event: event, eventId: eventId)
+                } else {
+                    ContentUnavailableView("Мероприятие не найдено", systemImage: "calendar.badge.exclamationmark")
+                }
+            default:
+                contactsListView
+            }
+        }
+        .navigationTitle(navigationTitle)
+    }
+
+    private var navigationTitle: String {
+        switch store.sidebarSelection {
+        case .todayTasks: return "Задачи на сегодня"
+        case .upcomingBirthdays: return "Ближайшие дни рождения"
+        case .mergeSuggestions: return "Потенциальные дубли"
+        case .event(let id):
+            return store.events.first(where: { $0.id == id })?.title ?? "Мероприятие"
+        case .allContacts: return "Все контакты"
+        case .warmProduct: return "Тёплые (продукт)"
+        case .warmBusiness: return "Тёплые (бизнес)"
+        case .clients: return "Клиенты"
+        case .partners: return "Партнёры"
+        case .stale30Days: return "Давно не касались (30+ дн.)"
+        }
+    }
+
+    // MARK: - Contacts List Mode
+
+    private var contactsListView: some View {
+        VStack(spacing: 0) {
+            filterHeader
+            Divider()
+
+            let filtered = filteredContacts
+            if filtered.isEmpty {
+                ContentUnavailableView {
+                    Label("Контакты не найдены", systemImage: "person.slash")
+                } description: {
+                    Text("Измените фильтры, строку поиска или добавьте новый контакт.")
+                } actions: {
+                    Button("Новый контакт") {
+                        onRequestNewContact()
+                    }
+                    if hasActiveFilters {
+                        Button("Сбросить фильтры") {
+                            resetFilters()
+                        }
+                    }
+                }
+            } else {
+                List(filtered, selection: Binding(
+                    get: { store.selectedContactId },
+                    set: { store.selectContact($0) }
+                )) { contact in
+                    if let contactId = contact.id {
+                        contactRow(contact: contact, contactId: contactId)
+                            .tag(contactId)
+                            .draggable(contactId)
+                    }
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    private var filterHeader: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Поиск по имени, нику, телефону, досье или чатам (FTS5)...", text: $searchText)
+                        .textFieldStyle(.plain)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                )
+
+                if hasActiveFilters {
+                    Button("Сброс") {
+                        resetFilters()
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Menu {
+                        Button("Все локации") { locationFilter = "" }
+                        if !availableLocations.isEmpty {
+                            Divider()
+                            ForEach(availableLocations, id: \.self) { loc in
+                                Button(loc) { locationFilter = loc }
+                            }
+                        }
+                    } label: {
+                        Label(locationFilter.isEmpty ? "Страна / Город" : locationFilter, systemImage: "mappin.and.ellipse")
+                            .font(.caption)
+                    }
+                    .menuStyle(.borderedButton)
+                    .controlSize(.small)
+
+                    Picker("Глубина", selection: $relationshipFilter) {
+                        Text("Отношения: Все").tag(RelationshipLevel?.none)
+                        ForEach(RelationshipLevel.allCases, id: \.self) { level in
+                            Text(level.localizedTitle).tag(RelationshipLevel?.some(level))
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 155)
+
+                    Picker("Этап", selection: $stageFilter) {
+                        Text("Этап: Все").tag(ContactStage?.none)
+                        ForEach(ContactStage.allCases, id: \.self) { stage in
+                            Text(stage.localizedTitle).tag(ContactStage?.some(stage))
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 145)
+
+                    Picker("Интерес", selection: $interestFilter) {
+                        ForEach(InterestQuickFilter.allCases, id: \.self) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 150)
+
+                    Toggle("Скрыть сложные контакты", isOn: $hideDoNotDisturb)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.4))
+    }
+
+    private func contactRow(contact: Contact, contactId: Int64) -> some View {
+        let isUpcomingBirthday = store.upcomingBirthdayContactIDs.contains(contactId)
+        let birthdayEntry = store.upcomingBirthdays.first(where: { $0.contact.id == contactId })
+
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(contact.fullName)
+                        .font(.body.weight(.medium))
+                        .lineLimit(1)
+
+                    if isUpcomingBirthday {
+                        Text("🎂")
+                            .help(birthdayTooltip(for: birthdayEntry))
+                    }
+
+                    if contact.doNotDisturb {
+                        Image(systemName: "hand.raised.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                            .help("Сложный контакт / Не трогать")
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    badgePill(
+                        text: contact.relationshipLevel.localizedTitle,
+                        color: relationshipColor(contact.relationshipLevel)
+                    )
+                    badgePill(
+                        text: contact.stage.localizedTitle,
+                        color: stageColor(contact.stage)
+                    )
+
+                    if let location = formattedLocation(country: contact.countryCode, city: contact.city) {
+                        Text(location)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 3) {
+                if store.sidebarSelection == .upcomingBirthdays, let birthdayEntry {
+                    Text(birthdayCountdownLabel(birthdayEntry))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.pink)
+                }
+
+                Text(relativeInteractionText(timestamp: contact.lastInteractionAt))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var filteredContacts: [Contact] {
+        var base: [Contact]
+
+        switch store.sidebarSelection {
+        case .upcomingBirthdays:
+            base = store.upcomingBirthdays.map(\.contact)
+        case .warmProduct:
+            base = store.contacts.filter { $0.interestProduct == .yes }
+        case .warmBusiness:
+            base = store.contacts.filter { $0.interestBusiness == .yes }
+        case .clients:
+            base = store.contacts.filter { $0.stage == .client }
+        case .partners:
+            base = store.contacts.filter { $0.stage == .partner }
+        case .stale30Days:
+            let cutoff = Int64(Date().timeIntervalSince1970) - 30 * 86_400
+            base = store.contacts.filter { contact in
+                guard let last = contact.lastInteractionAt else { return true }
+                return last < cutoff
+            }
+        default:
+            base = store.contacts
+        }
+
+        let trimmedSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSearch.isEmpty {
+            let ftsMatchedIDs = store.searchContactIDs(query: trimmedSearch)
+            base = base.filter { contact in
+                guard let id = contact.id else { return false }
+                return ftsMatchedIDs.contains(id)
+            }
+        }
+
+        if !locationFilter.isEmpty {
+            let query = locationFilter.lowercased()
+            base = base.filter { contact in
+                let formatted = formattedLocation(country: contact.countryCode, city: contact.city)?.lowercased() ?? ""
+                return formatted.contains(query)
+            }
+        }
+
+        if let relationshipFilter {
+            base = base.filter { $0.relationshipLevel == relationshipFilter }
+        }
+
+        if let stageFilter {
+            base = base.filter { $0.stage == stageFilter }
+        }
+
+        switch interestFilter {
+        case .all:
+            break
+        case .productYes:
+            base = base.filter { $0.interestProduct == .yes }
+        case .businessYes:
+            base = base.filter { $0.interestBusiness == .yes }
+        case .eitherYes:
+            base = base.filter { $0.interestProduct == .yes || $0.interestBusiness == .yes }
+        }
+
+        if hideDoNotDisturb {
+            base = base.filter { !$0.doNotDisturb }
+        }
+
+        return base
+    }
+
+    private var availableLocations: [String] {
+        let set = Set(store.contacts.compactMap { formattedLocation(country: $0.countryCode, city: $0.city) })
+        return set.sorted()
+    }
+
+    private var hasActiveFilters: Bool {
+        !searchText.isEmpty || !locationFilter.isEmpty || relationshipFilter != nil || stageFilter != nil || interestFilter != .all || hideDoNotDisturb
+    }
+
+    private func resetFilters() {
+        searchText = ""
+        locationFilter = ""
+        relationshipFilter = nil
+        stageFilter = nil
+        interestFilter = .all
+        hideDoNotDisturb = false
+    }
+
+    // MARK: - Today Tasks Mode
+
+    private var todayTasksView: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Активные и просроченные задачи")
+                    .font(.headline)
+                Spacer()
+                Toggle("Показывать выполненные", isOn: $showCompletedReminders)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+            }
+            .padding(12)
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.4))
+
+            Divider()
+
+            let endOfToday = Int64((Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: Date()) ?? Date()).timeIntervalSince1970)
+            let visibleReminders = store.reminders.filter { reminder in
+                if showCompletedReminders {
+                    return true
+                }
+                return !reminder.isDone && reminder.dueAt <= endOfToday
+            }
+
+            if visibleReminders.isEmpty {
+                ContentUnavailableView(
+                    "Нет задач на сегодня",
+                    systemImage: "checkmark.circle",
+                    description: Text("Отличная работа! Все задачи на сегодня закрыты.")
+                )
+            } else {
+                List(visibleReminders) { reminder in
+                    reminderRow(reminder)
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    private func reminderRow(_ reminder: Reminder) -> some View {
+        let contact = store.contactsById[reminder.contactId]
+        let isOverdue = !reminder.isDone && reminder.dueAt < Int64(Date().timeIntervalSince1970)
+
+        return HStack(spacing: 10) {
+            Button {
+                store.toggleReminderDone(reminder)
+            } label: {
+                Image(systemName: reminder.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(reminder.isDone ? .green : .secondary)
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(reminder.title)
+                    .font(.body.weight(.medium))
+                    .strikethrough(reminder.isDone)
+                    .foregroundStyle(reminder.isDone ? .secondary : .primary)
+
+                HStack(spacing: 8) {
+                    if let contact {
+                        Button {
+                            store.selectContact(contact.id)
+                        } label: {
+                            Label(contact.fullName, systemImage: "person")
+                                .font(.caption)
+                        }
+                        .buttonStyle(.link)
+                    }
+
+                    Text(formatDateTime(reminder.dueAt))
+                        .font(.caption)
+                        .foregroundStyle(isOverdue ? .red : .secondary)
+                }
+            }
+
+            Spacer()
+
+            Button("📅 .ics") {
+                store.exportReminderToCalendar(reminder)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Экспортировать задачу в Apple Calendar")
+        }
+        .padding(.vertical, 4)
+    }
+
+    // MARK: - Event Detail & Smart Match Mode
+
+    private func eventDetailView(event: Event, eventId: Int64) -> some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(event.title)
+                        .font(.title3.bold())
+                    Spacer()
+                    badgePill(text: event.eventType.localizedTitle, color: .blue)
+                    badgePill(text: event.format.localizedTitle, color: event.format == .offline ? .orange : .teal)
+                }
+
+                HStack(spacing: 12) {
+                    if let loc = formattedLocation(country: event.countryCode, city: event.city) {
+                        Label(loc, systemImage: "mappin.and.ellipse")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let startsAt = event.startsAt {
+                        Label(formatDateTime(startsAt), systemImage: "calendar")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let description = Normalization.nilIfBlank(event.description) {
+                    Text(description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Picker("Раздел мероприятия", selection: $eventTab) {
+                    ForEach(EventDetailTab.allCases, id: \.self) { tab in
+                        Text(tab.title).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+            .padding(12)
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+
+            Divider()
+
+            switch eventTab {
+            case .participants:
+                eventParticipantsList(eventId: eventId)
+            case .smartMatch:
+                eventSmartMatchList(event: event, eventId: eventId)
+            }
+        }
+    }
+
+    private func eventParticipantsList(eventId: Int64) -> some View {
+        let participants = store.participantsByEventId[eventId] ?? []
+
+        return Group {
+            if participants.isEmpty {
+                ContentUnavailableView(
+                    "Пока нет участников",
+                    systemImage: "person.2",
+                    description: Text("Перетащите контакт мышкой на это мероприятие в левой панели или воспользуйтесь вкладкой «Умный подбор».")
+                )
+            } else {
+                List {
+                    ForEach(participants, id: \.contactId) { participant in
+                        if let contact = store.contactsById[participant.contactId] {
+                            let currentStatus = ParticipantStatus(rawValue: participant.status) ?? .candidate
+                            HStack(spacing: 10) {
+                                Button {
+                                    store.selectContact(contact.id)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(contact.fullName)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        HStack(spacing: 6) {
+                                            Text(contact.stage.localizedTitle)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                            if let loc = formattedLocation(country: contact.countryCode, city: contact.city) {
+                                                Text("· \(loc)")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+
+                                Spacer()
+
+                                Menu {
+                                    ForEach(ParticipantStatus.allCases, id: \.self) { status in
+                                        Button {
+                                            store.updateParticipantStatus(
+                                                eventId: eventId,
+                                                contactId: participant.contactId,
+                                                status: status
+                                            )
+                                        } label: {
+                                            if status == currentStatus {
+                                                Label(status.localizedTitle, systemImage: "checkmark")
+                                            } else {
+                                                Text(status.localizedTitle)
+                                            }
+                                        }
+                                    }
+                                    Divider()
+                                    Button("Удалить из мероприятия", role: .destructive) {
+                                        store.removeParticipant(eventId: eventId, contactId: participant.contactId)
+                                    }
+                                } label: {
+                                    badgePill(text: currentStatus.localizedTitle, color: participantColor(currentStatus))
+                                }
+                                .menuStyle(.borderlessButton)
+                                .fixedSize()
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    private func eventSmartMatchList(event: Event, eventId: Int64) -> some View {
+        let existingIDs = Set((store.participantsByEventId[eventId] ?? []).map(\.contactId))
+        let hasEventLocation = event.format == .offline &&
+            (Normalization.nilIfBlank(event.countryCode) != nil || Normalization.nilIfBlank(event.city) != nil)
+
+        let candidates = store.contacts.filter { contact in
+            guard let contactId = contact.id else { return false }
+            if existingIDs.contains(contactId) { return false }
+            if contact.doNotDisturb { return false }
+
+            if hasEventLocation && matchEventLocationOnly {
+                let eventCity = Normalization.nilIfBlank(event.city)?.lowercased()
+                let eventCountry = Normalization.nilIfBlank(event.countryCode)?.lowercased()
+                let contactCity = Normalization.nilIfBlank(contact.city)?.lowercased()
+                let contactCountry = Normalization.nilIfBlank(contact.countryCode)?.lowercased()
+
+                if let eventCity {
+                    if contactCity != eventCity { return false }
+                } else if let eventCountry {
+                    if contactCountry != eventCountry { return false }
+                }
+            }
+            return true
+        }
+
+        return VStack(spacing: 0) {
+            HStack {
+                Text("Исключены: сложные контакты и уже добавленные")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if hasEventLocation {
+                    Toggle("Только локация мероприятия", isOn: $matchEventLocationOnly)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.25))
+
+            Divider()
+
+            if candidates.isEmpty {
+                ContentUnavailableView(
+                    "Подходящих кандидатов не найдено",
+                    systemImage: "person.crop.circle.badge.questionmark",
+                    description: Text(hasEventLocation && matchEventLocationOnly ? "Попробуйте снять фильтр по локации мероприятия." : "Все подходящие контакты уже добавлены.")
+                )
+            } else {
+                List(candidates) { contact in
+                    if let contactId = contact.id {
+                        HStack {
+                            Button {
+                                store.selectContact(contactId)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(contact.fullName)
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    HStack(spacing: 6) {
+                                        badgePill(text: contact.relationshipLevel.localizedTitle, color: relationshipColor(contact.relationshipLevel))
+                                        badgePill(text: contact.stage.localizedTitle, color: stageColor(contact.stage))
+                                        if let loc = formattedLocation(country: contact.countryCode, city: contact.city) {
+                                            Text(loc)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+
+                            Spacer()
+
+                            Button("+ Добавить") {
+                                store.addParticipant(contactId: contactId, to: eventId, status: .candidate)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                        .draggable(contactId)
+                        .padding(.vertical, 2)
+                    }
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    // MARK: - Merge Suggestions Mode
+
+    private var mergeSuggestionsView: some View {
+        Group {
+            if store.pendingSuggestions.isEmpty {
+                ContentUnavailableView("Потенциальных дублей нет", systemImage: "checkmark.seal")
+            } else {
+                List(store.pendingSuggestions) { suggestion in
+                    let contactA = store.contactsById[suggestion.contactIdA]
+                    let contactB = store.contactsById[suggestion.contactIdB]
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            badgePill(text: "Совпадение \(suggestion.confidence)%", color: .orange)
+                            Text("Причина: \(suggestion.matchReason)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+
+                        HStack(alignment: .top, spacing: 12) {
+                            suggestionContactCard(title: "Основной", contact: contactA)
+                            Image(systemName: "arrow.left")
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 12)
+                            suggestionContactCard(title: "Дубль", contact: contactB)
+                        }
+
+                        HStack {
+                            Spacer()
+                            Button("Не дубль") {
+                                store.dismissSuggestion(suggestion)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                            Button("Объединить") {
+                                store.mergeSuggestion(suggestion)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    private func suggestionContactCard(title: String, contact: Contact?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
+            if let contact {
+                Button(contact.fullName) {
+                    store.selectContact(contact.id)
+                }
+                .buttonStyle(.link)
+                if let loc = formattedLocation(country: contact.countryCode, city: contact.city) {
+                    Text(loc).font(.caption2).foregroundStyle(.secondary)
+                }
+                if let tg = contact.tgUsername {
+                    Text("@\(tg)").font(.caption2).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Контакт удалён").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - Formatting Helpers
+
+    private func badgePill(text: String, color: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.16))
+            .foregroundStyle(color)
+            .clipShape(Capsule())
+    }
+
+    private func formattedLocation(country: String?, city: String?) -> String? {
+        let parts = [country, city].compactMap { Normalization.nilIfBlank($0) }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    private func relativeInteractionText(timestamp: Int64?) -> String {
+        guard let timestamp else { return "Не касались" }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func formatDateTime(_ timestamp: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
+    private func birthdayCountdownLabel(_ entry: UpcomingBirthday) -> String {
+        if entry.daysUntil == 0 {
+            return "Сегодня!"
+        } else if entry.daysUntil == 1 {
+            return "Завтра"
+        } else {
+            return "через \(entry.daysUntil) дн."
+        }
+    }
+
+    private func birthdayTooltip(for entry: UpcomingBirthday?) -> String {
+        guard let entry else { return "Скоро день рождения" }
+        let ageSuffix = entry.turningAge.map { " (исполняется \($0))" } ?? ""
+        return "День рождения: \(birthdayCountdownLabel(entry))\(ageSuffix)"
+    }
+
+    private func relationshipColor(_ level: RelationshipLevel) -> Color {
+        switch level {
+        case .unknown: return .secondary
+        case .acquaintance: return .blue
+        case .goodContact: return .teal
+        case .close: return .green
+        }
+    }
+
+    private func stageColor(_ stage: ContactStage) -> Color {
+        switch stage {
+        case .new: return .gray
+        case .warming: return .orange
+        case .needFound: return .cyan
+        case .pitched: return .indigo
+        case .thinking: return .purple
+        case .client: return .green
+        case .partner: return .mint
+        case .paused: return .brown
+        }
+    }
+
+    private func participantColor(_ status: ParticipantStatus) -> Color {
+        switch status {
+        case .candidate: return .secondary
+        case .invited: return .blue
+        case .confirmed: return .green
+        case .attended: return .mint
+        case .declined: return .red
+        }
+    }
+}
+
+private enum InterestQuickFilter: CaseIterable {
+    case all
+    case productYes
+    case businessYes
+    case eitherYes
+
+    var title: String {
+        switch self {
+        case .all: return "Интерес: Все"
+        case .productYes: return "Продукт: Да"
+        case .businessYes: return "Бизнес: Да"
+        case .eitherYes: return "Продукт или Бизнес"
+        }
+    }
+}
+
+private enum EventDetailTab: CaseIterable {
+    case participants
+    case smartMatch
+
+    var title: String {
+        switch self {
+        case .participants: return "Участники"
+        case .smartMatch: return "Умный подбор"
+        }
+    }
+}

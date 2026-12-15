@@ -1,0 +1,20 @@
+import SwiftUI
+
+@main
+struct AssKickApp: App {
+    @State private var store = CRMStore()
+
+    var body: some Scene {
+        WindowGroup {
+            MainSplitView(store: store)
+                .frame(minWidth: 1020, minHeight: 660)
+        }
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Загрузить демо-данные") {
+                    store.loadDemoData()
+                }
+            }
+        }
+    }
+}
