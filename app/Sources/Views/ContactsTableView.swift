@@ -12,7 +12,6 @@ struct ContactsTableView: View {
     @State private var relationshipFilter: RelationshipLevel? = nil
     @State private var stageFilter: ContactStage? = nil
     @State private var interestFilter: InterestQuickFilter = .all
-    @State private var offerReactionFilter: OfferReactionQuickFilter = .all
     @State private var hideDoNotDisturb: Bool = false
     @State private var saveAsSmartListDraft: SmartListDraftPayload? = nil
 
@@ -157,7 +156,6 @@ struct ContactsTableView: View {
                             relationshipFilter: relationshipFilter,
                             stageFilter: stageFilter,
                             interestFilter: interestFilter,
-                            offerReactionFilter: offerReactionFilter,
                             hideDoNotDisturb: hideDoNotDisturb
                         )
                         saveAsSmartListDraft = SmartListDraftPayload(sql: sql)
@@ -219,15 +217,6 @@ struct ContactsTableView: View {
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(maxWidth: 150)
-
-                    Picker("Реакция на предложение", selection: $offerReactionFilter) {
-                        ForEach(OfferReactionQuickFilter.allCases, id: \.self) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: 185)
 
                     Toggle("Скрыть сложные контакты", isOn: $hideDoNotDisturb)
                         .toggleStyle(.checkbox)
@@ -362,31 +351,6 @@ struct ContactsTableView: View {
             base = base.filter { $0.interestProduct == .yes || $0.interestBusiness == .yes }
         }
 
-        switch offerReactionFilter {
-        case .all:
-            break
-        case .positive:
-            base = base.filter { contact in
-                guard let id = contact.id else { return false }
-                return store.offerReactionsByContactId[id]?.contains(.positive) == true
-            }
-        case .objection:
-            base = base.filter { contact in
-                guard let id = contact.id else { return false }
-                return store.offerReactionsByContactId[id]?.contains(.objection) == true
-            }
-        case .noReply:
-            base = base.filter { contact in
-                guard let id = contact.id else { return false }
-                return store.offerReactionsByContactId[id]?.contains(.noReply) == true
-            }
-        case .noOffers:
-            base = base.filter { contact in
-                guard let id = contact.id else { return false }
-                return !store.contactsWithOffers.contains(id)
-            }
-        }
-
         if hideDoNotDisturb {
             base = base.filter { !$0.doNotDisturb }
         }
@@ -405,7 +369,6 @@ struct ContactsTableView: View {
         relationshipFilter != nil ||
         stageFilter != nil ||
         interestFilter != .all ||
-        offerReactionFilter != .all ||
         hideDoNotDisturb
     }
 
@@ -415,7 +378,6 @@ struct ContactsTableView: View {
         relationshipFilter = nil
         stageFilter = nil
         interestFilter = .all
-        offerReactionFilter = .all
         hideDoNotDisturb = false
     }
 

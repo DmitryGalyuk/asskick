@@ -38,9 +38,6 @@ final class CRMStore {
     private(set) var smartLists: [SmartList] = []
     private(set) var smartListContactIDsById: [Int64: [Int64]] = [:]
     private(set) var smartListErrorsById: [Int64: String] = [:]
-    private(set) var offerReactionsByContactId: [Int64: Set<OfferReaction>] = [:]
-    private(set) var contactsWithOffers: Set<Int64> = []
-
     var lastErrorMessage: String?
 
     @ObservationIgnored private var mainCancellable: AnyDatabaseCancellable?
@@ -108,14 +105,6 @@ final class CRMStore {
                 .filter(Column("happened_at") >= startOfToday && Column("is_meaningful_touch") == true)
                 .fetchCount(db)
 
-            let offers = try Offer.fetchAll(db)
-            var reactionsByContact: [Int64: Set<OfferReaction>] = [:]
-            var withOffers: Set<Int64> = []
-            for offer in offers {
-                withOffers.insert(offer.contactId)
-                reactionsByContact[offer.contactId, default: []].insert(offer.reaction)
-            }
-
             let smartLists = try SmartList
                 .order(Column("sort_order").asc, Column("id").asc)
                 .fetchAll(db)
@@ -141,9 +130,7 @@ final class CRMStore {
                 touchesTodayCount: touchesToday,
                 smartLists: smartLists,
                 smartListContactIDsById: smartListIDs,
-                smartListErrorsById: smartListErrors,
-                offerReactionsByContactId: reactionsByContact,
-                contactsWithOffers: withOffers
+                smartListErrorsById: smartListErrors
             )
         }
 
@@ -174,8 +161,6 @@ final class CRMStore {
                     self.smartLists = snapshot.smartLists
                     self.smartListContactIDsById = snapshot.smartListContactIDsById
                     self.smartListErrorsById = snapshot.smartListErrorsById
-                    self.offerReactionsByContactId = snapshot.offerReactionsByContactId
-                    self.contactsWithOffers = snapshot.contactsWithOffers
                 }
             }
         )
@@ -231,7 +216,7 @@ final class CRMStore {
         }
     }
 
-    // MARK: - Interactions & Offers
+    // MARK: - Interactions
 
     func addInteraction(
         contactId: Int64,
@@ -251,25 +236,6 @@ final class CRMStore {
         )
         do {
             _ = try databaseManager.recordInteraction(interaction)
-            inspectorStore.reloadSelectedContact()
-        } catch {
-            lastErrorMessage = error.localizedDescription
-        }
-    }
-
-    func addOffer(contactId: Int64, topic: String, reaction: OfferReaction, note: String?) {
-        guard let cleanedTopic = Normalization.nilIfBlank(topic) else { return }
-        do {
-            try databaseManager.dbWriter.write { db in
-                var offer = Offer(
-                    contactId: contactId,
-                    offeredAt: Int64(Date().timeIntervalSince1970),
-                    topic: cleanedTopic,
-                    reaction: reaction,
-                    note: Normalization.nilIfBlank(note)
-                )
-                try offer.insert(db)
-            }
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -463,10 +429,6 @@ final class CRMStore {
                     arguments: [suggestion.contactIdA, suggestion.contactIdB]
                 )
                 try db.execute(
-                    sql: "UPDATE offers SET contact_id = ? WHERE contact_id = ?",
-                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
-                )
-                try db.execute(
                     sql: "UPDATE reminders SET contact_id = ? WHERE contact_id = ?",
                     arguments: [suggestion.contactIdA, suggestion.contactIdB]
                 )
@@ -611,7 +573,6 @@ final class InspectorStore {
     private(set) var contact: Contact?
     private(set) var phones: [ContactPhone] = []
     private(set) var interactions: [Interaction] = []
-    private(set) var offers: [Offer] = []
     private(set) var reminders: [Reminder] = []
     private(set) var eventParticipants: [EventParticipant] = []
     private(set) var referredByContact: Contact?
@@ -644,7 +605,6 @@ final class InspectorStore {
             contact = nil
             phones = []
             interactions = []
-            offers = []
             reminders = []
             eventParticipants = []
             referredByContact = nil
@@ -655,7 +615,6 @@ final class InspectorStore {
         contact = nil
         phones = []
         interactions = []
-        offers = []
         reminders = []
         eventParticipants = []
         referredByContact = nil
@@ -671,10 +630,6 @@ final class InspectorStore {
                     let interactions = try Interaction
                         .filter(Column("contact_id") == contactId)
                         .order(Column("happened_at").desc, Column("id").desc)
-                        .fetchAll(db)
-                    let offers = try Offer
-                        .filter(Column("contact_id") == contactId)
-                        .order(Column("offered_at").desc, Column("id").desc)
                         .fetchAll(db)
                     let reminders = try Reminder
                         .filter(Column("contact_id") == contactId)
@@ -697,7 +652,6 @@ final class InspectorStore {
                         contact: contact,
                         phones: phones,
                         interactions: interactions,
-                        offers: offers,
                         reminders: reminders,
                         eventParticipants: eventParticipants,
                         referredByContact: referredByContact,
@@ -712,7 +666,6 @@ final class InspectorStore {
                     self.contact = snapshot.contact
                     self.phones = snapshot.phones
                     self.interactions = snapshot.interactions
-                    self.offers = snapshot.offers
                     self.reminders = snapshot.reminders
                     self.eventParticipants = snapshot.eventParticipants
                     self.referredByContact = snapshot.referredByContact
@@ -740,15 +693,12 @@ private struct MainSnapshot {
     let smartLists: [SmartList]
     let smartListContactIDsById: [Int64: [Int64]]
     let smartListErrorsById: [Int64: String]
-    let offerReactionsByContactId: [Int64: Set<OfferReaction>]
-    let contactsWithOffers: Set<Int64>
 }
 
 private struct InspectorSnapshot {
     let contact: Contact?
     let phones: [ContactPhone]
     let interactions: [Interaction]
-    let offers: [Offer]
     let reminders: [Reminder]
     let eventParticipants: [EventParticipant]
     let referredByContact: Contact?

@@ -20,7 +20,6 @@ FIND_MATCHES_SQL_PATH = REPO_ROOT / "sql" / "find_matches.sql"
 VALID_REL_LEVELS = {"unknown", "acquaintance", "good_contact", "close"}
 VALID_STAGES = {"new", "warming", "need_found", "pitched", "thinking", "client", "partner", "paused"}
 VALID_INTERESTS = {"none", "yes", "no"}
-VALID_REACTIONS = {"positive", "neutral", "objection", "no_reply"}
 
 
 def make_hash(*parts: Any) -> str:
@@ -394,30 +393,6 @@ class CRMDatabase:
             (happened_at, happened_at, contact_id),
         )
         return True
-
-    def add_offer(
-        self,
-        *,
-        contact_id: int,
-        offered_at: int,
-        topic: str,
-        reaction: str = "neutral",
-        note: str | None = None,
-    ) -> None:
-        rx = reaction if reaction in VALID_REACTIONS else "neutral"
-        exists = self.conn.execute(
-            "SELECT 1 FROM offers WHERE contact_id = ? AND offered_at = ? AND topic = ?",
-            (contact_id, offered_at, topic),
-        ).fetchone()
-        if exists:
-            return
-        self.conn.execute(
-            """
-            INSERT INTO offers (contact_id, offered_at, topic, reaction, note)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (contact_id, offered_at, topic, rx, note),
-        )
 
     def get_or_create_event(
         self,

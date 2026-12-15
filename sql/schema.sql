@@ -115,20 +115,7 @@ CREATE TABLE IF NOT EXISTS interactions (
 CREATE INDEX IF NOT EXISTS idx_interactions_contact_id ON interactions(contact_id, happened_at DESC);
 CREATE INDEX IF NOT EXISTS idx_interactions_happened_at ON interactions(happened_at DESC);
 
--- 5. Offers Registry ("What was pitched and reaction")
-CREATE TABLE IF NOT EXISTS offers (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    offered_at INTEGER NOT NULL,
-    topic TEXT NOT NULL,
-    reaction TEXT NOT NULL DEFAULT 'neutral'
-        CHECK (reaction IN ('positive', 'neutral', 'objection', 'no_reply')),
-    note TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_offers_contact_id ON offers(contact_id, offered_at DESC);
-
--- 6. Events & Marathons
+-- 5. Events & Marathons
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -152,7 +139,7 @@ CREATE TABLE IF NOT EXISTS event_participants (
 
 CREATE INDEX IF NOT EXISTS idx_event_participants_contact_id ON event_participants(contact_id);
 
--- 7. Actionable Tasks & Reminders (Exportable to Apple Calendar .ics)
+-- 6. Actionable Tasks & Reminders (Exportable to Apple Calendar .ics)
 CREATE TABLE IF NOT EXISTS reminders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
@@ -166,7 +153,7 @@ CREATE TABLE IF NOT EXISTS reminders (
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(is_done, due_at);
 CREATE INDEX IF NOT EXISTS idx_reminders_contact_id ON reminders(contact_id, is_done, due_at);
 
--- 8. Full-Text Search Index (FTS5)
+-- 7. Full-Text Search Index (FTS5)
 CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
     entity_type UNINDEXED, -- 'contact' or 'interaction'
     entity_id UNINDEXED,

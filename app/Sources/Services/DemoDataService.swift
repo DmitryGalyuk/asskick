@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-/// Populates sample contacts, events, reminders, offers, and interactions for testing the UI.
+/// Populates sample contacts, events, reminders, and interactions for testing the UI.
 enum DemoDataService {
     /// Inserts realistic demo data. Safe to call when database is empty or already populated.
     static func loadDemoData(into databaseManager: DatabaseManager = .shared) throws {
@@ -202,27 +202,6 @@ enum DemoDataService {
         }
 
         try databaseManager.dbWriter.write { db in
-            // Demo offers if empty
-            if try Offer.fetchCount(db) == 0, let annaId = createdContacts[safe: 0]?.id, let dmitryId = createdContacts[safe: 3]?.id {
-                var offer1 = Offer(
-                    contactId: annaId,
-                    offeredAt: nowEpoch - 2 * daySeconds,
-                    topic: "Детокс-программа на 30 дней",
-                    reaction: .positive,
-                    note: "Хочет начать с понедельника"
-                )
-                try offer1.insert(db)
-
-                var offer2 = Offer(
-                    contactId: dmitryId,
-                    offeredAt: nowEpoch - 5 * daySeconds,
-                    topic: "Партнёрская презентация бизнеса",
-                    reaction: .neutral,
-                    note: "Изучает материалы"
-                )
-                try offer2.insert(db)
-            }
-
             // Demo events if empty
             if try Event.fetchCount(db) == 0 {
                 var offlineEvent = Event(

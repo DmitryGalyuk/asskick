@@ -153,10 +153,6 @@ struct SmartListEditorSheet: View {
                             columns: "id, full_name, tg_username, ig_handle, country_code, city, relationship_level, stage, interest_product, interest_business, do_not_disturb, last_interaction_at, birth_day, birth_month"
                         )
                         schemaRow(
-                            table: "offers",
-                            columns: "id, contact_id, offered_at, topic, reaction ('positive'|'neutral'|'objection'|'no_reply'), note"
-                        )
-                        schemaRow(
                             table: "interactions",
                             columns: "id, contact_id, source, type, content, happened_at, is_meaningful_touch"
                         )

@@ -18,25 +18,6 @@ enum InterestQuickFilter: CaseIterable, Hashable {
     }
 }
 
-/// Quick offer-reaction filter options used in ContactsTableView and SQL generation.
-enum OfferReactionQuickFilter: CaseIterable, Hashable {
-    case all
-    case positive
-    case objection
-    case noReply
-    case noOffers
-
-    var title: String {
-        switch self {
-        case .all: return "Реакция: Все"
-        case .positive: return "Позитивно (positive)"
-        case .objection: return "Возражение (objection)"
-        case .noReply: return "Без ответа (no_reply)"
-        case .noOffers: return "Ещё не предлагал"
-        }
-    }
-}
-
 /// Validation and execution errors for custom Smart List SQL queries.
 enum SmartListSQLError: LocalizedError, Equatable {
     case emptyQuery
@@ -183,7 +164,6 @@ enum SmartListSQLService {
         relationshipFilter: RelationshipLevel? = nil,
         stageFilter: ContactStage? = nil,
         interestFilter: InterestQuickFilter = .all,
-        offerReactionFilter: OfferReactionQuickFilter = .all,
         hideDoNotDisturb: Bool = false
     ) -> String {
         var conditions: [String] = []
@@ -241,19 +221,6 @@ enum SmartListSQLService {
             conditions.append("c.interest_business = 'yes'")
         case .eitherYes:
             conditions.append("(c.interest_product = 'yes' OR c.interest_business = 'yes')")
-        }
-
-        switch offerReactionFilter {
-        case .all:
-            break
-        case .positive:
-            conditions.append("c.id IN (SELECT DISTINCT contact_id FROM offers WHERE reaction = 'positive')")
-        case .objection:
-            conditions.append("c.id IN (SELECT DISTINCT contact_id FROM offers WHERE reaction = 'objection')")
-        case .noReply:
-            conditions.append("c.id IN (SELECT DISTINCT contact_id FROM offers WHERE reaction = 'no_reply')")
-        case .noOffers:
-            conditions.append("c.id NOT IN (SELECT DISTINCT contact_id FROM offers)")
         }
 
         if hideDoNotDisturb {

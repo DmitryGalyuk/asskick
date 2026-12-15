@@ -58,23 +58,6 @@ enum InterestStatus: String, Codable, CaseIterable, Hashable, DatabaseValueConve
     }
 }
 
-/// Reaction to a pitched offer.
-enum OfferReaction: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible {
-    case positive
-    case neutral
-    case objection
-    case noReply = "no_reply"
-
-    var localizedTitle: String {
-        switch self {
-        case .positive: return "Позитив"
-        case .neutral: return "Нейтрально"
-        case .objection: return "Возражение"
-        case .noReply: return "Нет ответа"
-        }
-    }
-}
-
 /// Event category.
 enum EventType: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible {
     case webinarMeeting = "webinar_meeting"

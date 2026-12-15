@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import contacts, touches, meetings, offers, and events from Apple Numbers XLSX export."""
+"""Import contacts, touches, meetings, and events from Apple Numbers XLSX export."""
 
 import argparse
 import re
@@ -259,58 +259,48 @@ def classify_funnel(
     keep_working: bool,
     already_registered: bool,
     has_summer_meet: bool,
-) -> tuple[str, str, str, str, int, str]:
+) -> tuple[str, str, str, str, int]:
     """
-    Returns (relationship_level, stage, interest_product, interest_business, do_not_disturb, offer_reaction).
+    Returns (relationship_level, stage, interest_product, interest_business, do_not_disturb).
     """
     combined = f"{contact_res or ''} | {meeting_res or ''}".lower()
 
     if already_registered or "уже в корал" in combined:
-        return "acquaintance", "paused", "none", "none", 1, "neutral"
+        return "acquaintance", "paused", "none", "none", 1
 
     rel = "good_contact" if (keep_working or meeting_res) else ("acquaintance" if (contact_res or has_summer_meet) else "unknown")
     stage = "new"
     int_prod = "none"
     int_bus = "none"
     dnd = 0
-    reaction = "neutral"
-
     if any(k in combined for k in ("подписан, бизнес",)):
         stage = "partner"
         int_bus = "yes"
-        reaction = "positive"
     elif any(k in combined for k in ("подписалась", "подписался", "клиент", "пользуется продуктом", "закупка")):
         stage = "client"
         int_prod = "yes"
-        reaction = "positive"
     elif any(k in combined for k in ("изучают материалы", "подумаю", "попросил материалы", "попросила материалы", "отправил ссылки", "выслал ссылки", "выслал видео", "интересно")):
         stage = "thinking" if "подумаю" in combined or "изучают" in combined else "pitched"
-        reaction = "positive" if "интересно" in combined or "попросил" in combined else "neutral"
         if any(k in combined for k in ("бизнес", "партнёрств", "млм")):
             int_bus = "yes"
         if any(k in combined for k in ("продукт", "воду", "детокс", "гидрамакс", "бад", "похуден", "алерги")):
             int_prod = "yes"
     elif any(k in combined for k in ("договорились о встрече", "встреча", "консультац", "переговоры")):
         stage = "need_found"
-        reaction = "positive"
     elif any(k in combined for k in ("даёт контакты", "дала контакты", "дал контакты", "рекомендовать", "делиться ссылкой")):
         stage = "warming"
         rel = "good_contact"
-        reaction = "positive"
     elif any(k in combined for k in ("не интересно", "нет интереса")):
         stage = "paused"
         int_prod = "no"
         int_bus = "no"
-        reaction = "objection"
     elif contact_res:
         stage = "warming"
-        if contact_res.strip().lower() in ("seen", "like"):
-            reaction = "no_reply"
 
     if keep_working and stage in ("new", "warming", "paused"):
         stage = "pitched"
 
-    return rel, stage, int_prod, int_bus, dnd, reaction
+    return rel, stage, int_prod, int_bus, dnd
 
 
 def map_event_status(raw_val: Any) -> str:
@@ -366,7 +356,6 @@ def run_import(xlsx_path: Path, db_path: Path, dry_run: bool) -> None:
         "merged": 0,
         "phones_parsed": 0,
         "interactions_added": 0,
-        "offers_added": 0,
         "event_participants_linked": 0,
     }
 
@@ -477,7 +466,7 @@ def run_import(xlsx_path: Path, db_path: Path, dry_run: bool) -> None:
             already_registered = clean_str(row.get("Уже в coral")) in ("1", "1.0", "+")
             has_summer_meet = clean_str(row.get("Minsk Summer meets")) is not None
 
-            rel, stage, int_prod, int_bus, dnd, offer_reaction = classify_funnel(
+            rel, stage, int_prod, int_bus, dnd = classify_funnel(
                 contact_res, meeting_res, keep_working, already_registered, has_summer_meet
             )
 
@@ -489,8 +478,6 @@ def run_import(xlsx_path: Path, db_path: Path, dry_run: bool) -> None:
                     summary["interactions_added"] += 1
                 if meeting_ts or meeting_res:
                     summary["interactions_added"] += 1
-                if contact_res or meeting_res:
-                    summary["offers_added"] += 1
                 for ev in EVENTS_CONFIG:
                     if clean_str(row.get(ev["column"])):
                         summary["event_participants_linked"] += 1
@@ -568,21 +555,7 @@ def run_import(xlsx_path: Path, db_path: Path, dry_run: bool) -> None:
                 ):
                     summary["interactions_added"] += 1
 
-            # 4. Offer registry entry
-            if contact_res or meeting_res:
-                offer_ts = meeting_ts or contact_ts or now_ts
-                topic = "Концепция здоровья / Партнёрство"
-                note = " | ".join(p for p in (contact_res, meeting_res) if p)
-                db.add_offer(
-                    contact_id=contact_id,
-                    offered_at=offer_ts,
-                    topic=topic,
-                    reaction=offer_reaction,
-                    note=note,
-                )
-                summary["offers_added"] += 1
-
-            # 5. Event participation
+            # 4. Event participation
             for ev in EVENTS_CONFIG:
                 raw_ev = clean_str(row.get(ev["column"]))
                 if raw_ev:

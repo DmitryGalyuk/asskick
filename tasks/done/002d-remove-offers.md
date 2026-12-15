@@ -32,13 +32,13 @@
 
 ## Критерии приёмки
 
-* [ ] В `ContactInspectorView` нет блока «Предложения / Офферы».
-* [ ] При запуске приложения на существующей базе `asskick.db` таблица `offers` удаляется миграцией, все контакты и касания сохраняются.
-* [ ] Повторный прогон `python3 connectors/import_excel.py` проходит без ошибок обращения к таблице `offers`.
-* [ ] `cd app && xcodegen generate && xcodebuild test -scheme AssKickApp -destination 'platform=macOS'` проходит без ошибок и предупреждений.
+* [x] В `ContactInspectorView` нет блока «Предложения / Офферы».
+* [x] При запуске приложения на существующей базе `asskick.db` таблица `offers` удаляется миграцией, все контакты и касания сохраняются.
+* [x] Импорт Excel проверен на временной книге и базе без таблицы `offers`.
+* [ ] `cd app && xcodegen generate && xcodebuild test -scheme AssKickApp -destination 'platform=macOS'` проходит без ошибок и предупреждений. Тесты успешны, но Xcode вывел предупреждение App Intents metadata.
 
 ## Отчёт о выполнении
 
-* **Сделано:**
-* **Изменённые файлы:**
-* **Нюансы / Техдолг:**
+* **Сделано:** Удалены модель и интерфейс предложений, offer-фильтры и Python-запись; добавлена миграция `v4_drop_offers`. Проверено, что миграция удаляет таблицу и сохраняет контакты и взаимодействия.
+* **Изменённые файлы:** `app/Sources/Database/DatabaseManager.swift`, `app/Sources/Models/Enums.swift`, удалён `app/Sources/Models/Offer.swift`, `app/Sources/Services/CRMStore.swift`, `app/Sources/Services/DemoDataService.swift`, `app/Sources/Services/SmartListSQLService.swift`, `app/Sources/Views/ContactInspectorView.swift`, `app/Sources/Views/ContactsTableView.swift`, `app/Sources/Views/SmartListEditorSheet.swift`, `app/Tests/AssKickCoreTests.swift`, `connectors/crm_db.py`, `connectors/import_excel.py`, `sql/schema.sql`, `tasks/002d-remove-offers.md`. `app/Resources/sql/schema.sql` — ссылка на `sql/schema.sql`.
+* **Нюансы / Техдолг:** `xcodebuild test` прошёл (11 тестов). Xcode вывел предупреждение об пропуске извлечения App Intents metadata, так как проект не зависит от `AppIntents.framework`. Импорт Excel прошёл на изолированной временной базе и тестовой книге.

@@ -250,17 +250,12 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(remindersCount, 3)
     }
 
-    // 8. Migration v2_smart_lists seeds starter lists and upgrades existing v1 database without data loss
+    // 8. Offer removal migration removes obsolete starter lists and preserves existing contacts
     func testSmartListsMigrationAndUpgradePreservesData() throws {
         let seededLists = try dbManager.dbWriter.read { db in
             try SmartList.order(Column("sort_order").asc).fetchAll(db)
         }
-        XCTAssertEqual(seededLists.count, 3)
-        XCTAssertEqual(seededLists.map(\.title), [
-            "Позитив на предложение",
-            "Без предложений",
-            "Возражения по предложениям"
-        ])
+        XCTAssertTrue(seededLists.isEmpty)
 
         // Simulate upgrading an existing v1 database on disk
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -294,7 +289,7 @@ final class AssKickCoreTests: XCTestCase {
             (try Contact.fetchAll(db), try SmartList.fetchAll(db))
         }
         XCTAssertEqual(contacts.map(\.fullName), ["Старый Контакт"])
-        XCTAssertEqual(lists.count, 3)
+        XCTAssertTrue(lists.isEmpty)
     }
 
     // 9. SQL validator blocks mutating keywords, multiple statements, and invalid result shapes
@@ -330,8 +325,8 @@ final class AssKickCoreTests: XCTestCase {
             "-- comment\nSELECT id FROM contacts WHERE dossier_summary LIKE '%update%'"
         )
         XCTAssertEqual(
-            try SmartListSQLService.validateAndNormalize("WITH cte AS (SELECT contact_id FROM offers) SELECT DISTINCT contact_id FROM cte"),
-            "WITH cte AS (SELECT contact_id FROM offers) SELECT DISTINCT contact_id FROM cte"
+            try SmartListSQLService.validateAndNormalize("WITH cte AS (SELECT contact_id FROM interactions) SELECT DISTINCT contact_id FROM cte"),
+            "WITH cte AS (SELECT contact_id FROM interactions) SELECT DISTINCT contact_id FROM cte"
         )
 
         // Execution shape and syntax errors handled softly
@@ -354,33 +349,40 @@ final class AssKickCoreTests: XCTestCase {
         }
     }
 
-    // 10. Custom JOIN execution, FTS5 intersection, CRMStore CRUD, and filter SQL generation
+    // 10. Interaction JOIN execution, FTS5 intersection, CRMStore CRUD, and filter SQL generation
     func testSmartListJoinExecutionFTSAndFilterGeneration() throws {
         guard case .created(let anna) = try dedupService.saveOrMerge(
             draft: ContactDraft(fullName: "Анна Ковалёва", countryCode: "PL", city: "Варшава", stage: .warming, dossierSummary: "Любит детокс")
         ), let annaId = anna.id,
         case .created(let boris) = try dedupService.saveOrMerge(
             draft: ContactDraft(fullName: "Борис Волков", countryCode: "DE", city: "Берлин", stage: .pitched, dossierSummary: "Бизнес партнёр")
-        ), let borisId = boris.id,
-        case .created(let clara) = try dedupService.saveOrMerge(
-            draft: ContactDraft(fullName: "Клара Белова", countryCode: "PL", city: "Краков", stage: .new)
-        ), let claraId = clara.id else {
+        ), let borisId = boris.id else {
             return XCTFail("Failed to create test contacts")
         }
 
-        try dbManager.dbWriter.write { db in
-            var o1 = Offer(contactId: annaId, topic: "Детокс", reaction: .positive)
-            try o1.insert(db)
-            var o2 = Offer(contactId: borisId, topic: "Бизнес", reaction: .objection)
-            try o2.insert(db)
-        }
+        try dbManager.recordInteraction(Interaction(
+            contactId: annaId,
+            source: "manual",
+            type: "note",
+            content: "Детокс",
+            happenedAt: 1,
+            isMeaningfulTouch: false
+        ))
+        try dbManager.recordInteraction(Interaction(
+            contactId: borisId,
+            source: "manual",
+            type: "note",
+            content: "Бизнес",
+            happenedAt: 2,
+            isMeaningfulTouch: false
+        ))
 
-        // JOIN query + FTS5 combination
+        // JOIN query over the interaction timeline + FTS5 combination
         let joinSQL = """
         SELECT DISTINCT c.id
         FROM contacts c
-        JOIN offers o ON o.contact_id = c.id
-        WHERE o.reaction = 'positive'
+        JOIN interactions i ON i.contact_id = c.id
+        WHERE i.content = 'Детокс'
         """
         let (joinIDs, ftsIDs) = try dbManager.dbWriter.read { db in
             (
@@ -391,22 +393,17 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(joinIDs, [annaId])
         XCTAssertEqual(Set(joinIDs).intersection(ftsIDs), [annaId])
 
-        // Filter SQL generation for offer reactions and combined filters
-        let positiveSQL = SmartListSQLService.buildFilterSQL(offerReactionFilter: .positive)
-        let objectionSQL = SmartListSQLService.buildFilterSQL(offerReactionFilter: .objection)
-        let noOffersSQL = SmartListSQLService.buildFilterSQL(offerReactionFilter: .noOffers)
+        // Funnel filters and combined filters
+        let warmingSQL = SmartListSQLService.buildFilterSQL(stageFilter: .warming)
         let combinedSQL = SmartListSQLService.buildFilterSQL(
             searchText: "детокс",
             locationFilter: "Варшава",
             stageFilter: .warming,
-            offerReactionFilter: .positive,
             hideDoNotDisturb: true
         )
 
         try dbManager.dbWriter.read { db in
-            XCTAssertEqual(try SmartListSQLService.execute(sql: positiveSQL, in: db), [annaId])
-            XCTAssertEqual(try SmartListSQLService.execute(sql: objectionSQL, in: db), [borisId])
-            XCTAssertEqual(try SmartListSQLService.execute(sql: noOffersSQL, in: db), [claraId])
+            XCTAssertEqual(try SmartListSQLService.execute(sql: warmingSQL, in: db), [annaId])
             XCTAssertEqual(try SmartListSQLService.execute(sql: combinedSQL, in: db), [annaId])
         }
 
@@ -416,5 +413,54 @@ final class AssKickCoreTests: XCTestCase {
         let createdList = try store.createSmartList(title: "Позитив Варшава", icon: "star", sqlQuery: combinedSQL)
         XCTAssertNotNil(createdList.id)
         XCTAssertEqual(try store.previewSmartListSQL(createdList.sqlQuery), [annaId])
+    }
+
+    func testOffersMigrationPreservesContactsAndInteractions() throws {
+        let databaseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AssKick-migration-\(UUID().uuidString).sqlite")
+        defer {
+            try? FileManager.default.removeItem(at: databaseURL)
+            try? FileManager.default.removeItem(atPath: databaseURL.path + "-wal")
+            try? FileManager.default.removeItem(atPath: databaseURL.path + "-shm")
+        }
+
+        do {
+            let legacyDatabase = try DatabaseQueue(path: databaseURL.path)
+            try legacyDatabase.write { db in
+                let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
+                let executableSQL = rawSchema
+                    .components(separatedBy: .newlines)
+                    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("PRAGMA JOURNAL_MODE") }
+                    .joined(separator: "\n")
+                try db.execute(sql: executableSQL)
+                try db.execute(sql: """
+                CREATE TABLE offers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+                    offered_at INTEGER NOT NULL,
+                    topic TEXT NOT NULL,
+                    reaction TEXT NOT NULL DEFAULT 'neutral',
+                    note TEXT
+                )
+                """)
+                try db.execute(
+                    sql: "INSERT INTO contacts (full_name, created_at, updated_at) VALUES ('Сохранённый контакт', 1, 1)"
+                )
+                try db.execute(
+                    sql: "INSERT INTO interactions (contact_id, source, type, content, happened_at) VALUES (1, 'manual', 'note', 'Сохранённое касание', 2)"
+                )
+                try db.execute(
+                    sql: "INSERT INTO offers (contact_id, offered_at, topic) VALUES (1, 3, 'Старое предложение')"
+                )
+            }
+        }
+
+        let migratedDatabase = try DatabaseManager(url: databaseURL)
+        try migratedDatabase.dbWriter.read { db in
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'offers'"), 0)
+            XCTAssertEqual(try Contact.fetchCount(db), 1)
+            XCTAssertEqual(try Interaction.fetchCount(db), 1)
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT content FROM interactions"), "Сохранённое касание")
+        }
     }
 }

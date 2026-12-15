@@ -152,6 +152,30 @@ final class DatabaseManager {
             try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_event_participants_contact_id ON event_participants(contact_id);")
         }
 
+        migrator.registerMigration("v4_drop_offers") { db in
+            let offerSmartLists: [(String, String)] = [
+                (
+                    "Позитив на предложение",
+                    "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'positive'"
+                ),
+                (
+                    "Без предложений",
+                    "SELECT id FROM contacts WHERE id NOT IN (SELECT DISTINCT contact_id FROM offers)"
+                ),
+                (
+                    "Возражения по предложениям",
+                    "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'objection'"
+                )
+            ]
+            for (title, sqlQuery) in offerSmartLists {
+                try db.execute(
+                    sql: "DELETE FROM smart_lists WHERE title = ? AND sql_query = ?",
+                    arguments: [title, sqlQuery]
+                )
+            }
+            try db.execute(sql: "DROP TABLE IF EXISTS offers")
+        }
+
         try migrator.migrate(dbWriter)
     }
 

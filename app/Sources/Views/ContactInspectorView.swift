@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Right-hand detail inspector for editing the selected contact, tasks, offers, and timeline.
+/// Right-hand detail inspector for editing the selected contact, tasks, and timeline.
 struct ContactInspectorView: View {
     @Bindable var store: CRMStore
     @Bindable var inspectorStore: InspectorStore
@@ -53,9 +53,6 @@ private struct ContactDetailEditor: View {
     @State private var dossierSummary: String
 
     @State private var newPhoneText: String = ""
-    @State private var newOfferTopic: String = ""
-    @State private var newOfferReaction: OfferReaction = .neutral
-    @State private var newOfferNote: String = ""
 
     @State private var newReminderTitle: String = ""
     @State private var newReminderDueAt: Date = Date().addingTimeInterval(3600)
@@ -103,8 +100,6 @@ private struct ContactDetailEditor: View {
                     referralsSection
                     Divider()
                     dossierSection
-                    Divider()
-                    offersSection
                     Divider()
                     remindersSection
                     Divider()
@@ -453,84 +448,6 @@ private struct ContactDetailEditor: View {
         }
     }
 
-    // MARK: - Offers Section
-
-    private var offersSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Реестр предложений")
-                .font(.headline)
-
-            if inspectorStore.offers.isEmpty {
-                Text("Предложений пока не зафиксировано")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(inspectorStore.offers) { offer in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text(offer.topic)
-                                .font(.callout.weight(.medium))
-                            Spacer()
-                            Text(offer.reaction.localizedTitle)
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(reactionColor(offer.reaction).opacity(0.16))
-                                .foregroundStyle(reactionColor(offer.reaction))
-                                .clipShape(Capsule())
-                        }
-                        HStack {
-                            Text(formatDate(offer.offeredAt))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            if let note = Normalization.nilIfBlank(offer.note) {
-                                Text("· \(note)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-                        }
-                    }
-                    .padding(8)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                }
-            }
-
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    TextField("Что предложили (тема)", text: $newOfferTopic)
-                        .textFieldStyle(.roundedBorder)
-
-                    Picker("Реакция", selection: $newOfferReaction) {
-                        ForEach(OfferReaction.allCases, id: \.self) { reaction in
-                            Text(reaction.localizedTitle).tag(reaction)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 120)
-                }
-
-                HStack(spacing: 6) {
-                    TextField("Комментарий (опционально)", text: $newOfferNote)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Добавить") {
-                        store.addOffer(
-                            contactId: contactId,
-                            topic: newOfferTopic,
-                            reaction: newOfferReaction,
-                            note: newOfferNote
-                        )
-                        newOfferTopic = ""
-                        newOfferNote = ""
-                        newOfferReaction = .neutral
-                    }
-                    .controlSize(.small)
-                    .disabled(newOfferTopic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-
     // MARK: - Reminders Section
 
     private var remindersSection: some View {
@@ -833,15 +750,6 @@ private struct ContactDetailEditor: View {
     private func formatDateTime(_ timestamp: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
         return InspectorDateFormatters.dateTime.string(from: date)
-    }
-
-    private func reactionColor(_ reaction: OfferReaction) -> Color {
-        switch reaction {
-        case .positive: return .green
-        case .neutral: return .secondary
-        case .objection: return .orange
-        case .noReply: return .gray
-        }
     }
 
     private func sourceTitle(_ raw: String) -> String {
