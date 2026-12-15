@@ -1,0 +1,17 @@
+# macOS & Xcode
+.DS_Store
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+.build/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local databases & temp exports
+*.db
+*.db-wal
+*.db-shm
+*.ics
