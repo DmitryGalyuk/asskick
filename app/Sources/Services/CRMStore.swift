@@ -20,11 +20,27 @@ enum SidebarSelection: Hashable, Sendable {
 /// Reactive application store backed by GRDB `ValueObservation`.
 @Observable
 final class CRMStore {
+    private static let sortOptionDefaultsKey = "contacts.sortOption"
+    private static let sortAscendingDefaultsKey = "contacts.sortAscending"
+
     let databaseManager: DatabaseManager
     let deduplicationService: DeduplicationService
     let inspectorStore: InspectorStore
 
     var sidebarSelection: SidebarSelection = .allContacts
+    var sortOption: ContactSortOption {
+        didSet {
+            guard sortOption != oldValue else { return }
+            sortAscending = sortOption.defaultAscending
+            UserDefaults.standard.set(sortOption.rawValue, forKey: Self.sortOptionDefaultsKey)
+        }
+    }
+    var sortAscending: Bool {
+        didSet {
+            guard sortAscending != oldValue else { return }
+            UserDefaults.standard.set(sortAscending, forKey: Self.sortAscendingDefaultsKey)
+        }
+    }
 
     private(set) var allContacts: [ContactListItem] = []
     private(set) var contactListRevision = 0
@@ -43,10 +59,96 @@ final class CRMStore {
     @ObservationIgnored private var mainCancellable: AnyDatabaseCancellable?
 
     init(databaseManager: DatabaseManager = .shared) {
+        let defaults = UserDefaults.standard
+        if let rawValue = defaults.string(forKey: Self.sortOptionDefaultsKey),
+           let savedOption = ContactSortOption(rawValue: rawValue) {
+            sortOption = savedOption
+            sortAscending = defaults.object(forKey: Self.sortAscendingDefaultsKey) as? Bool
+                ?? savedOption.defaultAscending
+        } else {
+            sortOption = .lastTouch
+            sortAscending = ContactSortOption.lastTouch.defaultAscending
+        }
         self.databaseManager = databaseManager
         self.deduplicationService = DeduplicationService(databaseManager: databaseManager)
         self.inspectorStore = InspectorStore(databaseManager: databaseManager)
         startMainObservation()
+    }
+
+    static func sortedContacts(
+        _ contacts: [ContactListItem],
+        option: ContactSortOption,
+        ascending: Bool
+    ) -> [ContactListItem] {
+        contacts.sorted { lhs, rhs in
+            switch option {
+            case .lastTouch:
+                if let comparison = compareOptionalDates(
+                    lhs.lastInteractionAt,
+                    rhs.lastInteractionAt,
+                    ascending: ascending
+                ) {
+                    return comparison
+                }
+            case .nextReminder:
+                if let comparison = compareOptionalDates(
+                    lhs.nextReminderAt,
+                    rhs.nextReminderAt,
+                    ascending: ascending
+                ) {
+                    return comparison
+                }
+            case .stage:
+                if lhs.stage.sortOrder != rhs.stage.sortOrder {
+                    return ascending
+                        ? lhs.stage.sortOrder < rhs.stage.sortOrder
+                        : lhs.stage.sortOrder > rhs.stage.sortOrder
+                }
+            case .relationship:
+                if lhs.relationshipLevel.sortOrder != rhs.relationshipLevel.sortOrder {
+                    return ascending
+                        ? lhs.relationshipLevel.sortOrder < rhs.relationshipLevel.sortOrder
+                        : lhs.relationshipLevel.sortOrder > rhs.relationshipLevel.sortOrder
+                }
+            case .name:
+                let comparison = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+                if comparison != .orderedSame {
+                    return ascending
+                        ? comparison == .orderedAscending
+                        : comparison == .orderedDescending
+                }
+            case .createdAt:
+                if lhs.createdAt != rhs.createdAt {
+                    return ascending ? lhs.createdAt < rhs.createdAt : lhs.createdAt > rhs.createdAt
+                }
+            }
+
+            let nameComparison = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            if nameComparison != .orderedSame {
+                return nameComparison == .orderedAscending
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private static func compareOptionalDates(
+        _ lhs: Int64?,
+        _ rhs: Int64?,
+        ascending: Bool
+    ) -> Bool? {
+        switch (lhs, rhs) {
+        case (.none, .none):
+            return nil
+        case (.none, .some):
+            return false
+        case (.some, .none):
+            return true
+        case (.some(let lhsValue), .some(let rhsValue)):
+            if lhsValue == rhsValue {
+                return nil
+            }
+            return ascending ? lhsValue < rhsValue : lhsValue > rhsValue
+        }
     }
 
     // MARK: - Derived Lookups

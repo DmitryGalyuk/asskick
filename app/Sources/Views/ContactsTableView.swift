@@ -183,6 +183,30 @@ struct ContactsTableView: View {
                 }
             }
 
+            HStack(spacing: 8) {
+                Picker("Сортировка", selection: Binding(
+                    get: { store.sortOption },
+                    set: { store.sortOption = $0 }
+                )) {
+                    ForEach(ContactSortOption.allCases) { option in
+                        Text(option.localizedTitle).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    store.sortAscending.toggle()
+                } label: {
+                    Image(systemName: store.sortAscending ? "arrow.up" : "arrow.down")
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(store.sortAscending ? "По возрастанию" : "По убыванию")
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Menu {
@@ -316,6 +340,8 @@ struct ContactsTableView: View {
             stageFilter: stageFilter,
             interestFilter: interestFilter,
             hideDoNotDisturb: hideDoNotDisturb,
+            sortOption: store.sortOption,
+            sortAscending: store.sortAscending,
             birthdayContactIDs: store.upcomingBirthdayContactIDs,
             smartListContactIDs: smartListIDs
         )
@@ -892,6 +918,8 @@ private struct ContactListFilterRequest: Hashable, Sendable {
     let stageFilter: ContactStage?
     let interestFilter: InterestQuickFilter
     let hideDoNotDisturb: Bool
+    let sortOption: ContactSortOption
+    let sortAscending: Bool
     let birthdayContactIDs: Set<Int64>
     let smartListContactIDs: Set<Int64>
 }
@@ -911,7 +939,11 @@ private enum ContactListFiltering {
            request.stageFilter == nil,
            request.interestFilter == .all,
            !request.hideDoNotDisturb {
-            return contacts
+            return CRMStore.sortedContacts(
+                contacts,
+                option: request.sortOption,
+                ascending: request.sortAscending
+            )
         }
 
         let staleCutoff = Int64(Date().timeIntervalSince1970) - 30 * 86_400
@@ -984,7 +1016,11 @@ private enum ContactListFiltering {
 
             result.append(contact)
         }
-        return result
+        return CRMStore.sortedContacts(
+            result,
+            option: request.sortOption,
+            ascending: request.sortAscending
+        )
     }
 }
 

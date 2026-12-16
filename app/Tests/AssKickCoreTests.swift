@@ -605,6 +605,63 @@ final class AssKickCoreTests: XCTestCase {
         }
     }
 
+    func testContactSortingUsesRanksAndKeepsMissingDatesLast() throws {
+        guard case .created(let alpha) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Alpha", relationshipLevel: .unknown, stage: .new)
+        ), let alphaId = alpha.id,
+        case .created(let beta) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Beta", relationshipLevel: .close, stage: .partner)
+        ), let betaId = beta.id,
+        case .created(let gamma) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Gamma", relationshipLevel: .goodContact, stage: .client)
+        ), let gammaId = gamma.id else {
+            return XCTFail("Failed to create sorting test contacts")
+        }
+
+        try dbManager.recordInteraction(Interaction(
+            contactId: betaId,
+            source: "manual",
+            type: "note",
+            content: "Recent",
+            happenedAt: 200,
+            isMeaningfulTouch: true
+        ))
+        try dbManager.recordInteraction(Interaction(
+            contactId: gammaId,
+            source: "manual",
+            type: "note",
+            content: "Older",
+            happenedAt: 100,
+            isMeaningfulTouch: true
+        ))
+        var reminder = Reminder(
+                contactId: betaId,
+                dueAt: 50,
+                title: "Следующая задача"
+        )
+        try dbManager.dbWriter.write { db in
+            try reminder.insert(db)
+        }
+
+        let items = try dbManager.dbWriter.read { db in
+            try dbManager.fetchContactListItems(in: db)
+        }
+        let stageSorted = CRMStore.sortedContacts(items, option: .stage, ascending: false)
+        XCTAssertEqual(stageSorted.map(\.id), [betaId, gammaId, alphaId])
+
+        let relationshipSorted = CRMStore.sortedContacts(items, option: .relationship, ascending: false)
+        XCTAssertEqual(relationshipSorted.map(\.id), [betaId, gammaId, alphaId])
+
+        let lastTouchDescending = CRMStore.sortedContacts(items, option: .lastTouch, ascending: false)
+        XCTAssertEqual(lastTouchDescending.map(\.id), [betaId, gammaId, alphaId])
+
+        let lastTouchAscending = CRMStore.sortedContacts(items, option: .lastTouch, ascending: true)
+        XCTAssertEqual(lastTouchAscending.map(\.id), [gammaId, betaId, alphaId])
+
+        let nextReminderAscending = CRMStore.sortedContacts(items, option: .nextReminder, ascending: true)
+        XCTAssertEqual(nextReminderAscending.map(\.id), [betaId, alphaId, gammaId])
+    }
+
     func testOffersMigrationPreservesContactsAndInteractions() throws {
         let databaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("AssKick-migration-\(UUID().uuidString).sqlite")
