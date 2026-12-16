@@ -182,9 +182,9 @@ final class DatabaseManager {
     // MARK: - FTS5 Search Index Synchronization
 
     /// Rebuilds the `search_index` row for a contact using its profile fields, dossier, and phones.
-    func syncContactSearchIndex(contactId: Int64, in db: Database) throws {
+    func reindexContact(contactId: Int64, in db: Database) throws {
         try db.execute(
-            sql: "DELETE FROM search_index WHERE entity_type = 'contact' AND entity_id = ?",
+            sql: "DELETE FROM search_index WHERE entity_type = 'contact' AND contact_id = ?",
             arguments: [contactId]
         )
 
@@ -199,12 +199,16 @@ final class DatabaseManager {
         var parts: [String] = [contact.fullName]
         let optionalStrings: [String?] = [
             contact.tgUsername,
+            contact.tgId,
+            contact.waJid,
             contact.igHandle,
             contact.fbUrl,
             contact.ccClubId,
+            contact.ccUplineId,
             contact.countryCode,
             contact.city,
-            contact.dossierSummary
+            contact.dossierSummary,
+            contact.extraJson
         ]
         for value in optionalStrings {
             if let nonBlank = Normalization.nilIfBlank(value) {
@@ -225,6 +229,83 @@ final class DatabaseManager {
             arguments: [contactId, contactId, content]
         )
     }
+
+    /// Rebuilds all contact and interaction rows in the FTS5 index.
+    func rebuildFullSearchIndex() throws {
+        try dbWriter.write { db in
+            try db.execute(sql: "DELETE FROM search_index")
+            let contacts = try Contact.fetchAll(db)
+            for contact in contacts {
+                guard let contactId = contact.id else { continue }
+                try reindexContact(contactId: contactId, in: db)
+            }
+            let interactions = try Interaction.fetchAll(db)
+            for interaction in interactions {
+                try syncInteractionSearchIndex(interaction: interaction, in: db)
+            }
+        }
+    }
+
+    /// Loads the lightweight list representation, including all text needed for local filtering.
+    func fetchContactListItems(in db: Database) throws -> [ContactListItem] {
+        try ContactListItem.fetchAll(db, sql: Self.contactListItemsSQL + " ORDER BY c.updated_at DESC, c.full_name ASC")
+    }
+
+    func fetchContactListItem(id contactId: Int64, in db: Database) throws -> ContactListItem? {
+        try ContactListItem.fetchOne(
+            db,
+            sql: Self.contactListItemsSQL + " WHERE c.id = ?",
+            arguments: [contactId]
+        )
+    }
+
+    private static let contactListItemsSQL = """
+        SELECT
+            c.id,
+            c.full_name,
+            c.relationship_level,
+            c.stage,
+            c.interest_product,
+            c.interest_business,
+            c.do_not_disturb,
+            c.country_code,
+            c.city,
+            c.last_interaction_at,
+            (
+                SELECT MIN(r.due_at)
+                FROM reminders r
+                WHERE r.contact_id = c.id AND r.is_done = 0
+            ) AS next_reminder_at,
+            c.created_at,
+            c.updated_at,
+            c.tg_username,
+            c.full_name || ' ' ||
+                COALESCE(c.tg_username, '') || ' ' ||
+                COALESCE(c.tg_id, '') || ' ' ||
+                COALESCE(c.wa_jid, '') || ' ' ||
+                COALESCE(c.ig_handle, '') || ' ' ||
+                COALESCE(c.fb_url, '') || ' ' ||
+                COALESCE(c.cc_club_id, '') || ' ' ||
+                COALESCE(c.cc_upline_id, '') || ' ' ||
+                COALESCE(c.country_code, '') || ' ' ||
+                COALESCE(c.city, '') || ' ' ||
+                COALESCE(c.dossier_summary, '') || ' ' ||
+                COALESCE(c.extra_json, '') || ' ' ||
+                COALESCE((
+                    SELECT group_concat(
+                        p.phone_e164 || ' ' || p.phone_digits || ' ' || COALESCE(p.label, ''),
+                        ' '
+                    )
+                    FROM contact_phones p
+                    WHERE p.contact_id = c.id
+                ), '') || ' ' ||
+                COALESCE((
+                    SELECT group_concat(i.content, ' ')
+                    FROM interactions i
+                    WHERE i.contact_id = c.id
+                ), '') AS search_content
+        FROM contacts c
+        """
 
     /// Rebuilds the `search_index` row for a single interaction.
     func syncInteractionSearchIndex(interaction: Interaction, in db: Database) throws {
@@ -279,7 +360,7 @@ final class DatabaseManager {
             throw DatabaseError.invalidContactID
         }
 
-        try syncContactSearchIndex(contactId: contactId, in: db)
+        try reindexContact(contactId: contactId, in: db)
         return try Contact.fetchOne(db, key: contactId) ?? mutable
     }
 
@@ -318,7 +399,7 @@ final class DatabaseManager {
             label: label
         )
         try phone.insert(db)
-        try syncContactSearchIndex(contactId: contactId, in: db)
+        try reindexContact(contactId: contactId, in: db)
         return phone
     }
 
@@ -354,6 +435,7 @@ final class DatabaseManager {
         }
 
         try syncInteractionSearchIndex(interaction: mutable, in: db)
+        try reindexContact(contactId: mutable.contactId, in: db)
         return (true, mutable)
     }
 

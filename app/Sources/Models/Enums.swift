@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// Depth of relationship with a contact.
-enum RelationshipLevel: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible {
+enum RelationshipLevel: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible, Sendable {
     case unknown
     case acquaintance
     case goodContact = "good_contact"
@@ -19,7 +19,7 @@ enum RelationshipLevel: String, Codable, CaseIterable, Hashable, DatabaseValueCo
 }
 
 /// Sales / communication funnel stage for a contact.
-enum ContactStage: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible {
+enum ContactStage: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible, Sendable {
     case new
     case warming
     case needFound = "need_found"
@@ -44,7 +44,7 @@ enum ContactStage: String, Codable, CaseIterable, Hashable, DatabaseValueConvert
 }
 
 /// Interest toggle for product or business direction.
-enum InterestStatus: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible {
+enum InterestStatus: String, Codable, CaseIterable, Hashable, DatabaseValueConvertible, Sendable {
     case none
     case yes
     case no

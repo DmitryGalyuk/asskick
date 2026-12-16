@@ -10,6 +10,11 @@ struct AssKickApp: App {
                 .frame(minWidth: 1020, minHeight: 660)
         }
         .commands {
+            CommandMenu("База данных") {
+                Button("Перестроить поисковый индекс") {
+                    store.rebuildFullSearchIndex()
+                }
+            }
             CommandGroup(after: .newItem) {
                 Button("Загрузить демо-данные") {
                     store.loadDemoData()

@@ -155,7 +155,7 @@ struct MainSplitView: View {
                     sidebarRow(
                         title: "Все контакты",
                         systemImage: "person.3",
-                        badge: store.contacts.count,
+                        badge: store.allContacts.count,
                         badgeColor: .secondary
                     )
                     .tag(SidebarSelection.allContacts)
@@ -342,8 +342,8 @@ struct MainSplitView: View {
             for contactId in droppedContactIds {
                 store.addParticipant(contactId: contactId, to: eventId, status: .candidate)
             }
-            if let firstId = droppedContactIds.first, let contact = store.contactsById[firstId] {
-                showDropBanner("\(contact.fullName) добавлен(а) в «\(event.title)»")
+            if let firstId = droppedContactIds.first, let contact = store.contactListItem(id: firstId) {
+                showDropBanner("\(contact.displayName) добавлен(а) в «\(event.title)»")
             }
             return true
         } isTargeted: { isTargeted in

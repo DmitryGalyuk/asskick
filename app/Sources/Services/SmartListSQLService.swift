@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// Quick interest filter options used in ContactsTableView and SQL generation.
-enum InterestQuickFilter: CaseIterable, Hashable {
+enum InterestQuickFilter: CaseIterable, Hashable, Sendable {
     case all
     case productYes
     case businessYes

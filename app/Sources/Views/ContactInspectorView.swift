@@ -64,6 +64,7 @@ private struct ContactDetailEditor: View {
     @State private var dossierSaveTask: Task<Void, Never>?
     @State private var referrerSearchText: String = ""
     @State private var isReferrerSearchPresented: Bool = false
+    @FocusState private var isFullNameFocused: Bool
 
     init(store: CRMStore, inspectorStore: InspectorStore, contact: Contact, contactId: Int64) {
         self.store = store
@@ -112,7 +113,7 @@ private struct ContactDetailEditor: View {
             quickInteractionBar
         }
         .onChange(of: contact) { _, newContact in
-            applyContact(newContact)
+            applyContact(newContact, preservingName: isFullNameFocused)
         }
         .onAppear {
             applyContact(contact)
@@ -129,6 +130,7 @@ private struct ContactDetailEditor: View {
                 TextField("Имя контакта", text: $fullName)
                     .font(.title2.bold())
                     .textFieldStyle(.plain)
+                    .focused($isFullNameFocused)
                     .onSubmit { persistContactChanges() }
 
                 Spacer()
@@ -389,9 +391,9 @@ private struct ContactDetailEditor: View {
 
     private var referrerSearchPopover: some View {
         let query = referrerSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let matches = store.contacts
+        let matches = store.allContacts
             .filter { $0.id != contactId }
-            .filter { query.isEmpty || $0.fullName.lowercased().contains(query) }
+            .filter { query.isEmpty || $0.displayName.lowercased().contains(query) }
             .prefix(20)
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -406,14 +408,12 @@ private struct ContactDetailEditor: View {
             .buttonStyle(.plain)
 
             ForEach(matches) { candidate in
-                if let id = candidate.id {
-                    Button(candidate.fullName) {
-                        referredByContactId = id
-                        persistContactChanges()
-                        isReferrerSearchPresented = false
-                    }
-                    .buttonStyle(.plain)
+                Button(candidate.displayName) {
+                    referredByContactId = candidate.id
+                    persistContactChanges()
+                    isReferrerSearchPresented = false
                 }
+                .buttonStyle(.plain)
             }
         }
         .padding(10)
@@ -637,8 +637,10 @@ private struct ContactDetailEditor: View {
 
     // MARK: - Actions & Helpers
 
-    private func applyContact(_ contact: Contact) {
-        fullName = contact.fullName
+    private func applyContact(_ contact: Contact, preservingName: Bool = false) {
+        if !preservingName {
+            fullName = contact.fullName
+        }
         tgUsername = contact.tgUsername ?? ""
         igHandle = contact.igHandle ?? ""
         ccClubId = contact.ccClubId ?? ""
@@ -661,6 +663,8 @@ private struct ContactDetailEditor: View {
         let trimmedName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedName.isEmpty {
             updated.fullName = trimmedName
+        } else {
+            fullName = contact.fullName
         }
         updated.tgUsername = Normalization.nilIfBlank(tgUsername)
         updated.igHandle = Normalization.nilIfBlank(igHandle)

@@ -8,6 +8,8 @@ struct ContactsTableView: View {
     var onRequestEditSmartList: ((SmartList) -> Void)? = nil
 
     @State private var searchText: String = ""
+    @State private var filteredContacts: [ContactListItem]?
+    @State private var displayedContactCount = 0
     @State private var locationFilter: String = ""
     @State private var relationshipFilter: RelationshipLevel? = nil
     @State private var stageFilter: ContactStage? = nil
@@ -81,8 +83,7 @@ struct ContactsTableView: View {
                     }
                 }
             } else {
-                let filtered = filteredContacts
-                if filtered.isEmpty {
+                if let filteredContacts, filteredContacts.isEmpty {
                     ContentUnavailableView {
                         Label("Контакты не найдены", systemImage: "person.slash")
                     } description: {
@@ -97,20 +98,24 @@ struct ContactsTableView: View {
                             }
                         }
                     }
-                } else {
-                    List(filtered, selection: Binding(
+                } else if let filteredContacts {
+                    List(filteredContacts.prefix(displayedContactCount), selection: Binding(
                         get: { inspectorStore.selectedContactId },
                         set: { store.selectContact($0) }
                     )) { contact in
-                        if let contactId = contact.id {
-                            contactRow(contact: contact, contactId: contactId)
-                                .tag(contactId)
-                                .draggable(contactId)
-                        }
+                        contactRow(contact: contact)
+                            .tag(contact.id)
+                            .draggable(contact.id)
                     }
                     .listStyle(.inset)
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+        }
+        .task(id: contactFilterRequest) {
+            await updateFilteredContacts()
         }
     }
 
@@ -228,14 +233,15 @@ struct ContactsTableView: View {
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.4))
     }
 
-    private func contactRow(contact: Contact, contactId: Int64) -> some View {
+    private func contactRow(contact: ContactListItem) -> some View {
+        let contactId = contact.id
         let isUpcomingBirthday = store.upcomingBirthdayContactIDs.contains(contactId)
         let birthdayEntry = store.upcomingBirthdays.first(where: { $0.contact.id == contactId })
 
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(contact.fullName)
+                    Text(contact.displayName)
                         .font(.body.weight(.medium))
                         .lineLimit(1)
 
@@ -288,78 +294,70 @@ struct ContactsTableView: View {
         .padding(.vertical, 3)
     }
 
-    private var filteredContacts: [Contact] {
-        var base: [Contact]
+    private var contactFilterRequest: ContactListFilterRequest {
+        let smartListIDs: Set<Int64>
+        if case .smartList(let listID) = store.sidebarSelection {
+            smartListIDs = Set(store.smartListContactIDsById[listID] ?? [])
+        } else {
+            smartListIDs = []
+        }
+        return ContactListFilterRequest(
+            revision: store.contactListRevision,
+            sidebarSelection: store.sidebarSelection,
+            searchText: searchText,
+            locationFilter: locationFilter,
+            relationshipFilter: relationshipFilter,
+            stageFilter: stageFilter,
+            interestFilter: interestFilter,
+            hideDoNotDisturb: hideDoNotDisturb,
+            birthdayContactIDs: store.upcomingBirthdayContactIDs,
+            smartListContactIDs: smartListIDs
+        )
+    }
 
-        switch store.sidebarSelection {
-        case .upcomingBirthdays:
-            base = store.upcomingBirthdays.map(\.contact)
-        case .warmProduct:
-            base = store.contacts.filter { $0.interestProduct == .yes }
-        case .warmBusiness:
-            base = store.contacts.filter { $0.interestBusiness == .yes }
-        case .clients:
-            base = store.contacts.filter { $0.stage == .client }
-        case .partners:
-            base = store.contacts.filter { $0.stage == .partner }
-        case .stale30Days:
-            let cutoff = Int64(Date().timeIntervalSince1970) - 30 * 86_400
-            base = store.contacts.filter { contact in
-                guard let last = contact.lastInteractionAt else { return true }
-                return last < cutoff
+    private func updateFilteredContacts() async {
+        let request = contactFilterRequest
+        let contacts = store.allContacts
+
+        do {
+            try await Task.sleep(nanoseconds: 70_000_000)
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+
+        let filteringTask = Task.detached(priority: .userInitiated) {
+            ContactListFiltering.filter(contacts, request: request)
+        }
+        let result = await withTaskCancellationHandler {
+            await filteringTask.value
+        } onCancel: {
+            filteringTask.cancel()
+        }
+        guard !Task.isCancelled, let result else { return }
+        withTransaction(Transaction(animation: nil)) {
+            filteredContacts = result
+            displayedContactCount = 0
+        }
+
+        while displayedContactCount < result.count {
+            do {
+                try await Task.sleep(nanoseconds: 12_000_000)
+            } catch {
+                return
             }
-        case .smartList(let listId):
-            let ids = store.smartListContactIDsById[listId] ?? []
-            base = ids.compactMap { store.contactsById[$0] }
-        default:
-            base = store.contacts
-        }
-
-        let trimmedSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedSearch.isEmpty {
-            let ftsMatchedIDs = store.searchContactIDs(query: trimmedSearch)
-            base = base.filter { contact in
-                guard let id = contact.id else { return false }
-                return ftsMatchedIDs.contains(id)
+            guard !Task.isCancelled else { return }
+            withTransaction(Transaction(animation: nil)) {
+                displayedContactCount = min(
+                    displayedContactCount + ContactListRendering.batchSize,
+                    result.count
+                )
             }
         }
-
-        if !locationFilter.isEmpty {
-            let query = locationFilter.lowercased()
-            base = base.filter { contact in
-                let formatted = formattedLocation(country: contact.countryCode, city: contact.city)?.lowercased() ?? ""
-                return formatted.contains(query)
-            }
-        }
-
-        if let relationshipFilter {
-            base = base.filter { $0.relationshipLevel == relationshipFilter }
-        }
-
-        if let stageFilter {
-            base = base.filter { $0.stage == stageFilter }
-        }
-
-        switch interestFilter {
-        case .all:
-            break
-        case .productYes:
-            base = base.filter { $0.interestProduct == .yes }
-        case .businessYes:
-            base = base.filter { $0.interestBusiness == .yes }
-        case .eitherYes:
-            base = base.filter { $0.interestProduct == .yes || $0.interestBusiness == .yes }
-        }
-
-        if hideDoNotDisturb {
-            base = base.filter { !$0.doNotDisturb }
-        }
-
-        return base
     }
 
     private var availableLocations: [String] {
-        let set = Set(store.contacts.compactMap { formattedLocation(country: $0.countryCode, city: $0.city) })
+        let set = Set(store.allContacts.compactMap { formattedLocation(country: $0.countryCode, city: $0.city) })
         return set.sorted()
     }
 
@@ -422,7 +420,7 @@ struct ContactsTableView: View {
     }
 
     private func reminderRow(_ reminder: Reminder) -> some View {
-        let contact = store.contactsById[reminder.contactId]
+        let contact = store.contactListItem(id: reminder.contactId)
         let isOverdue = !reminder.isDone && reminder.dueAt < Int64(Date().timeIntervalSince1970)
 
         return HStack(spacing: 10) {
@@ -446,7 +444,7 @@ struct ContactsTableView: View {
                         Button {
                             store.selectContact(contact.id)
                         } label: {
-                            Label(contact.fullName, systemImage: "person")
+                            Label(contact.displayName, systemImage: "person")
                                 .font(.caption)
                         }
                         .buttonStyle(.link)
@@ -536,14 +534,14 @@ struct ContactsTableView: View {
             } else {
                 List {
                     ForEach(participants, id: \.contactId) { participant in
-                        if let contact = store.contactsById[participant.contactId] {
+                        if let contact = store.contactListItem(id: participant.contactId) {
                             let currentStatus = ParticipantStatus(rawValue: participant.status) ?? .candidate
                             HStack(spacing: 10) {
                                 Button {
                                     store.selectContact(contact.id)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(contact.fullName)
+                                        Text(contact.displayName)
                                             .font(.body.weight(.medium))
                                             .foregroundStyle(.primary)
                                         HStack(spacing: 6) {
@@ -602,8 +600,8 @@ struct ContactsTableView: View {
         let hasEventLocation = event.format == .offline &&
             (Normalization.nilIfBlank(event.countryCode) != nil || Normalization.nilIfBlank(event.city) != nil)
 
-        let candidates = store.contacts.filter { contact in
-            guard let contactId = contact.id else { return false }
+        let candidates = store.allContacts.filter { contact in
+            let contactId = contact.id
             if existingIDs.contains(contactId) { return false }
             if contact.doNotDisturb { return false }
 
@@ -648,13 +646,13 @@ struct ContactsTableView: View {
                 )
             } else {
                 List(candidates) { contact in
-                    if let contactId = contact.id {
-                        HStack {
+                    let contactId = contact.id
+                    HStack {
                             Button {
                                 store.selectContact(contactId)
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(contact.fullName)
+                                    Text(contact.displayName)
                                         .font(.body.weight(.medium))
                                         .foregroundStyle(.primary)
                                     HStack(spacing: 6) {
@@ -677,10 +675,9 @@ struct ContactsTableView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
-                        }
-                        .draggable(contactId)
-                        .padding(.vertical, 2)
                     }
+                    .draggable(contactId)
+                    .padding(.vertical, 2)
                 }
                 .listStyle(.inset)
             }
@@ -695,8 +692,8 @@ struct ContactsTableView: View {
                 ContentUnavailableView("Потенциальных дублей нет", systemImage: "checkmark.seal")
             } else {
                 List(store.pendingSuggestions) { suggestion in
-                    let contactA = store.contactsById[suggestion.contactIdA]
-                    let contactB = store.contactsById[suggestion.contactIdB]
+                    let contactA = store.contactListItem(id: suggestion.contactIdA)
+                    let contactB = store.contactListItem(id: suggestion.contactIdB)
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -737,13 +734,13 @@ struct ContactsTableView: View {
         }
     }
 
-    private func suggestionContactCard(title: String, contact: Contact?) -> some View {
+    private func suggestionContactCard(title: String, contact: ContactListItem?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption2.bold())
                 .foregroundStyle(.secondary)
             if let contact {
-                Button(contact.fullName) {
+                Button(contact.displayName) {
                     store.selectContact(contact.id)
                 }
                 .buttonStyle(.link)
@@ -871,4 +868,116 @@ private enum EventDetailTab: CaseIterable {
         case .smartMatch: return "Умный подбор"
         }
     }
+}
+
+private struct ContactListFilterRequest: Hashable, Sendable {
+    let revision: Int
+    let sidebarSelection: SidebarSelection
+    let searchText: String
+    let locationFilter: String
+    let relationshipFilter: RelationshipLevel?
+    let stageFilter: ContactStage?
+    let interestFilter: InterestQuickFilter
+    let hideDoNotDisturb: Bool
+    let birthdayContactIDs: Set<Int64>
+    let smartListContactIDs: Set<Int64>
+}
+
+private enum ContactListFiltering {
+    static func filter(
+        _ contacts: [ContactListItem],
+        request: ContactListFilterRequest
+    ) -> [ContactListItem]? {
+        let queryTokens = request.searchText
+            .lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        let locationQuery = request.locationFilter.lowercased()
+
+        if request.sidebarSelection == .allContacts,
+           queryTokens.isEmpty,
+           locationQuery.isEmpty,
+           request.relationshipFilter == nil,
+           request.stageFilter == nil,
+           request.interestFilter == .all,
+           !request.hideDoNotDisturb {
+            return contacts
+        }
+
+        let staleCutoff = Int64(Date().timeIntervalSince1970) - 30 * 86_400
+        var result: [ContactListItem] = []
+        result.reserveCapacity(contacts.count)
+
+        for (index, contact) in contacts.enumerated() {
+            if index.isMultiple(of: 128), Task.isCancelled {
+                return nil
+            }
+
+            switch request.sidebarSelection {
+            case .upcomingBirthdays where !request.birthdayContactIDs.contains(contact.id):
+                continue
+            case .warmProduct where contact.interestProduct != .yes:
+                continue
+            case .warmBusiness where contact.interestBusiness != .yes:
+                continue
+            case .clients where contact.stage != .client:
+                continue
+            case .partners where contact.stage != .partner:
+                continue
+            case .stale30Days:
+                if let lastInteractionAt = contact.lastInteractionAt, lastInteractionAt >= staleCutoff {
+                    continue
+                }
+            case .smartList where !request.smartListContactIDs.contains(contact.id):
+                continue
+            default:
+                break
+            }
+
+            if !queryTokens.allSatisfy({ contact.searchBlob.contains($0) }) {
+                continue
+            }
+
+            if !locationQuery.isEmpty {
+                let location = [contact.countryCode, contact.city]
+                    .compactMap { Normalization.nilIfBlank($0) }
+                    .joined(separator: ", ")
+                    .lowercased()
+                if !location.contains(locationQuery) {
+                    continue
+                }
+            }
+
+            if let relationshipFilter = request.relationshipFilter,
+               contact.relationshipLevel != relationshipFilter {
+                continue
+            }
+            if let stageFilter = request.stageFilter, contact.stage != stageFilter {
+                continue
+            }
+            if request.hideDoNotDisturb && contact.doNotDisturb {
+                continue
+            }
+
+            switch request.interestFilter {
+            case .all:
+                break
+            case .productYes where contact.interestProduct != .yes:
+                continue
+            case .businessYes where contact.interestBusiness != .yes:
+                continue
+            case .eitherYes where contact.interestProduct != .yes && contact.interestBusiness != .yes:
+                continue
+            default:
+                break
+            }
+
+            result.append(contact)
+        }
+        return result
+    }
+}
+
+private enum ContactListRendering {
+    static let batchSize = 120
 }

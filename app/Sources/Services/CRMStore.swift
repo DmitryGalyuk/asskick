@@ -3,7 +3,7 @@ import GRDB
 import Observation
 
 /// Navigation target selected in the left sidebar.
-enum SidebarSelection: Hashable {
+enum SidebarSelection: Hashable, Sendable {
     case todayTasks
     case upcomingBirthdays
     case mergeSuggestions
@@ -26,8 +26,8 @@ final class CRMStore {
 
     var sidebarSelection: SidebarSelection = .allContacts
 
-    private(set) var contacts: [Contact] = []
-    private(set) var contactsById: [Int64: Contact] = [:]
+    private(set) var allContacts: [ContactListItem] = []
+    private(set) var contactListRevision = 0
     private(set) var phonesByContactId: [Int64: [ContactPhone]] = [:]
     private(set) var events: [Event] = []
     private(set) var participantsByEventId: [Int64: [EventParticipant]] = [:]
@@ -55,6 +55,10 @@ final class CRMStore {
         inspectorStore.selectedContactId
     }
 
+    func contactListItem(id: Int64) -> ContactListItem? {
+        allContacts.first { $0.id == id }
+    }
+
     var upcomingBirthdayContactIDs: Set<Int64> {
         Set(upcomingBirthdays.compactMap { $0.contact.id })
     }
@@ -73,11 +77,16 @@ final class CRMStore {
     }
 
     private func startMainObservation() {
-        let observation = ValueObservation.tracking { db -> MainSnapshot in
-            let contacts = try Contact
-                .order(Column("updated_at").desc, Column("full_name").asc)
-                .fetchAll(db)
+        do {
+            allContacts = try databaseManager.dbWriter.read { db in
+                try databaseManager.fetchContactListItems(in: db)
+            }
+            contactListRevision &+= 1
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
 
+        let observation = ValueObservation.tracking { db -> MainSnapshot in
             let phones = try ContactPhone.fetchAll(db)
             let phonesGrouped = Dictionary(grouping: phones, by: \.contactId)
 
@@ -121,7 +130,6 @@ final class CRMStore {
             }
 
             return MainSnapshot(
-                contacts: contacts,
                 phonesByContactId: phonesGrouped,
                 events: events,
                 participantsByEventId: participantsGrouped,
@@ -146,11 +154,6 @@ final class CRMStore {
                 guard let self else { return }
                 let birthdays = (try? self.deduplicationService.fetchUpcomingBirthdays(withinDays: 14)) ?? []
                 DispatchQueue.main.async {
-                    self.contacts = snapshot.contacts
-                    self.contactsById = Dictionary(uniqueKeysWithValues: snapshot.contacts.compactMap { contact in
-                        guard let id = contact.id else { return nil }
-                        return (id, contact)
-                    })
                     self.phonesByContactId = snapshot.phonesByContactId
                     self.events = snapshot.events
                     self.participantsByEventId = snapshot.participantsByEventId
@@ -167,28 +170,15 @@ final class CRMStore {
     }
 
 
-    // MARK: - Search
-
-    func searchContactIDs(query: String) -> Set<Int64> {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        do {
-            let ids = try databaseManager.dbWriter.read { db in
-                try databaseManager.searchContactIDs(query: trimmed, in: db)
-            }
-            return Set(ids)
-        } catch {
-            lastErrorMessage = error.localizedDescription
-            return []
-        }
-    }
-
     // MARK: - Contact Actions
 
     func updateContact(_ contact: Contact) {
         do {
-            _ = try databaseManager.saveContact(contact)
-            inspectorStore.reloadSelectedContact()
+            let saved = try databaseManager.saveContact(contact)
+            if let contactId = saved.id {
+                refreshContactListItem(contactId: contactId)
+            }
+            inspectorStore.updateContact(saved)
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -197,6 +187,7 @@ final class CRMStore {
     func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
         do {
             _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId)
+            refreshContactListItem(contactId: contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -208,8 +199,9 @@ final class CRMStore {
         do {
             try databaseManager.dbWriter.write { db in
                 _ = try ContactPhone.deleteOne(db, key: phoneId)
-                try databaseManager.syncContactSearchIndex(contactId: phone.contactId, in: db)
+                try databaseManager.reindexContact(contactId: phone.contactId, in: db)
             }
+            refreshContactListItem(contactId: phone.contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -236,6 +228,7 @@ final class CRMStore {
         )
         do {
             _ = try databaseManager.recordInteraction(interaction)
+            refreshContactListItem(contactId: contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -257,6 +250,7 @@ final class CRMStore {
                 )
                 try reminder.insert(db)
             }
+            refreshContactListItem(contactId: contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -270,6 +264,7 @@ final class CRMStore {
                 updated.isDone.toggle()
                 try updated.update(db)
             }
+            refreshContactListItem(contactId: reminder.contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -282,6 +277,7 @@ final class CRMStore {
             try databaseManager.dbWriter.write { db in
                 _ = try Reminder.deleteOne(db, key: id)
             }
+            refreshContactListItem(contactId: reminder.contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -289,9 +285,11 @@ final class CRMStore {
     }
 
     func exportReminderToCalendar(_ reminder: Reminder) {
-        guard let contact = contactsById[reminder.contactId] else { return }
         let phones = phonesByContactId[reminder.contactId] ?? []
         do {
+            guard let contact = try databaseManager.dbWriter.read({ db in
+                try Contact.fetchOne(db, key: reminder.contactId)
+            }) else { return }
             _ = try CalendarExportService.exportReminder(reminder, contact: contact, phones: phones, openInCalendar: true)
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -448,9 +446,11 @@ final class CRMStore {
                 _ = try databaseManager.saveContact(primary, in: db)
                 _ = try Contact.deleteOne(db, key: suggestion.contactIdB)
                 try databaseManager.removeSearchIndex(forContactId: suggestion.contactIdB, in: db)
-                try databaseManager.syncContactSearchIndex(contactId: suggestion.contactIdA, in: db)
+                try databaseManager.reindexContact(contactId: suggestion.contactIdA, in: db)
             }
 
+            refreshContactListItem(contactId: suggestion.contactIdA)
+            refreshContactListItem(contactId: suggestion.contactIdB)
             if selectedContactId == suggestion.contactIdB {
                 selectContact(suggestion.contactIdA)
             }
@@ -554,11 +554,54 @@ final class CRMStore {
     func loadDemoData() {
         do {
             try DemoDataService.loadDemoData(into: databaseManager)
-            if selectedContactId == nil, let firstId = contacts.first?.id {
+            refreshAllContacts()
+            if selectedContactId == nil, let firstId = allContacts.first?.id {
                 selectContact(firstId)
             } else {
                 inspectorStore.reloadSelectedContact()
             }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    /// Refreshes the full list cache after an external or bulk import.
+    func refreshAllContacts() {
+        do {
+            allContacts = try databaseManager.dbWriter.read { db in
+                try databaseManager.fetchContactListItems(in: db)
+            }
+            contactListRevision &+= 1
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshContactListItem(contactId: Int64) {
+        do {
+            let item = try databaseManager.dbWriter.read { db in
+                try databaseManager.fetchContactListItem(id: contactId, in: db)
+            }
+            allContacts.removeAll { $0.id == contactId }
+            guard let item else {
+                contactListRevision &+= 1
+                return
+            }
+            let insertionIndex = allContacts.firstIndex { existing in
+                existing.updatedAt < item.updatedAt ||
+                    (existing.updatedAt == item.updatedAt && existing.displayName.localizedCompare(item.displayName) == .orderedDescending)
+            } ?? allContacts.endIndex
+            allContacts.insert(item, at: insertionIndex)
+            contactListRevision &+= 1
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func rebuildFullSearchIndex() {
+        do {
+            try databaseManager.rebuildFullSearchIndex()
+            refreshAllContacts()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -594,6 +637,11 @@ final class InspectorStore {
 
     func reloadSelectedContact() {
         loadContactDetails(for: selectedContactId)
+    }
+
+    func updateContact(_ contact: Contact) {
+        guard contact.id == selectedContactId else { return }
+        self.contact = contact
     }
 
     private func loadContactDetails(for contactId: Int64?) {
@@ -683,7 +731,6 @@ final class InspectorStore {
 }
 
 private struct MainSnapshot {
-    let contacts: [Contact]
     let phonesByContactId: [Int64: [ContactPhone]]
     let events: [Event]
     let participantsByEventId: [Int64: [EventParticipant]]

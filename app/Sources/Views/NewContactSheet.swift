@@ -200,6 +200,7 @@ struct NewContactSheet: View {
             switch result {
             case .created(let contact), .merged(let contact, _, _):
                 if let id = contact.id {
+                    store.refreshContactListItem(contactId: id)
                     onSelectContact(id)
                 }
                 dismiss()

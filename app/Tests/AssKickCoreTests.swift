@@ -415,6 +415,67 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(try store.previewSmartListSQL(createdList.sqlQuery), [annaId])
     }
 
+    func testContactListCacheSearchAndNameReindexing() throws {
+        guard case .created(var contact) = try dedupService.saveOrMerge(
+            draft: ContactDraft(
+                fullName: "Mila Oldname",
+                countryCode: "PL",
+                city: "Gdansk",
+                dossierSummary: "Wind surfing"
+            )
+        ), let contactId = contact.id else {
+            return XCTFail("Failed to create contact")
+        }
+
+        try dbManager.addPhone("+48 500 111 222", to: contactId)
+        try dbManager.recordInteraction(Interaction(
+            contactId: contactId,
+            source: "manual",
+            type: "note",
+            content: "Project preview",
+            happenedAt: 1,
+            isMeaningfulTouch: false
+        ))
+
+        let store = CRMStore(databaseManager: dbManager)
+        let cachedItem = try XCTUnwrap(store.contactListItem(id: contactId))
+        XCTAssertTrue(cachedItem.matches(searchText: "MILA gdansk"))
+        XCTAssertTrue(cachedItem.matches(searchText: "wind project"))
+        XCTAssertTrue(cachedItem.matches(searchText: "48500111222"))
+        XCTAssertTrue(cachedItem.matches(searchText: ""))
+        XCTAssertFalse(cachedItem.matches(searchText: "mila nowhere"))
+
+        contact.fullName = "Mila Newname"
+        store.updateContact(contact)
+
+        let updatedItem = try XCTUnwrap(store.contactListItem(id: contactId))
+        XCTAssertEqual(updatedItem.displayName, "Mila Newname")
+        XCTAssertTrue(updatedItem.matches(searchText: "newname gdansk"))
+        XCTAssertFalse(updatedItem.matches(searchText: "oldname"))
+        XCTAssertEqual(
+            try dbManager.dbWriter.read { db in
+                try dbManager.searchContactIDs(query: "Newname", in: db)
+            },
+            [contactId]
+        )
+        XCTAssertTrue(
+            try dbManager.dbWriter.read { db in
+                try dbManager.searchContactIDs(query: "Oldname", in: db).isEmpty
+            }
+        )
+
+        try dbManager.dbWriter.write { db in
+            try db.execute(sql: "DELETE FROM search_index")
+        }
+        try dbManager.rebuildFullSearchIndex()
+        XCTAssertEqual(
+            try dbManager.dbWriter.read { db in
+                try dbManager.searchContactIDs(query: "preview", in: db)
+            },
+            [contactId]
+        )
+    }
+
     func testOffersMigrationPreservesContactsAndInteractions() throws {
         let databaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("AssKick-migration-\(UUID().uuidString).sqlite")
