@@ -7,7 +7,7 @@ ICONSET := $(ASSETS)/AppIcon.appiconset
 
 
 
-.DEFAULT_GOAL := build
+.DEFAULT_GOAL := help
 
 .PHONY: help gen build release test run open clean icons
 
