@@ -20,6 +20,7 @@ help:
 	@echo "  make release  — собрать Release-версию"
 	@echo "  make gen      — перегенерировать .xcodeproj через xcodegen"
 	@echo "  make clean    — удалить артефакты сборки (DerivedData)"
+	@echo "  make icons    — сгенерировать иконки для приложения"
 
 gen:
 	cd $(APP_DIR) && xcodegen generate
