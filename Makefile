@@ -5,12 +5,13 @@ DERIVED_DATA := .build/DerivedData
 
 .DEFAULT_GOAL := build
 
-.PHONY: help gen build release test run clean
+.PHONY: help gen build release test run open clean
 
 help:
 	@echo "Доступные таргеты:"
 	@echo "  make build    — обновить .xcodeproj и собрать Debug-версию"
-	@echo "  make run      — собрать, закрыть старый процесс и открыть свежее .app"
+	@echo "  make run      — собрать и запустить свежее .app"
+	@echo "  make open     — запустить уже собранное .app без пересборки"
 	@echo "  make test     — прогнать юнит-тесты"
 	@echo "  make release  — собрать Release-версию"
 	@echo "  make gen      — перегенерировать .xcodeproj через xcodegen"
@@ -39,10 +40,10 @@ test: gen
 		-destination '$(DESTINATION)' \
 		-derivedDataPath $(DERIVED_DATA)
 
-run: build
-	@APP=$$(find $(APP_DIR)/$(DERIVED_DATA)/Build/Products/Debug -maxdepth 1 -name "*.app" | head -n 1); \
+open:
+	@APP=$$(find $(APP_DIR)/$(DERIVED_DATA)/Build/Products/Debug -maxdepth 1 -name "*.app" 2>/dev/null | head -n 1); \
 	if [ -z "$$APP" ]; then \
-		echo "Ошибка: .app не найден в $(APP_DIR)/$(DERIVED_DATA)/Build/Products/Debug"; \
+		echo "Собранное .app не найдено. Сначала выполни 'make build' или 'make run'."; \
 		exit 1; \
 	fi; \
 	EXEC=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$$APP/Contents/Info.plist" 2>/dev/null); \
@@ -51,6 +52,9 @@ run: build
 	fi; \
 	echo "Запуск $$APP"; \
 	open "$$APP"
+
+run: build
+	@$(MAKE) open
 
 clean:
 	rm -rf $(APP_DIR)/$(DERIVED_DATA)
