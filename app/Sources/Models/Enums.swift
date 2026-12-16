@@ -40,14 +40,14 @@ enum ContactStage: String, Codable, CaseIterable, Hashable, DatabaseValueConvert
 
     var sortOrder: Int {
         switch self {
-        case .new: return 0
-        case .warming: return 1
-        case .needFound: return 2
-        case .pitched: return 3
-        case .thinking: return 4
-        case .client: return 5
-        case .partner: return 6
-        case .paused: return 7
+        case .paused: return 0
+        case .new: return 1
+        case .warming: return 2
+        case .needFound: return 3
+        case .pitched: return 4
+        case .thinking: return 5
+        case .client: return 6
+        case .partner: return 7
         }
     }
 
