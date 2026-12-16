@@ -114,9 +114,13 @@ private struct ContactDetailEditor: View {
 
     // MARK: - Header Section
 
-    private var headerSection: some View {
+ private var headerSection: some View {
         let phones = inspectorStore.phones
+        let firstPhone = phones.first
+        let phoneDigits = firstPhone.flatMap { digitsOnly($0.phoneDigits) }
         let normalizedTG = Normalization.normalizeHandle(tgUsername)
+        let normalizedIG = Normalization.normalizeHandle(igHandle)
+        let waDigits = phoneDigits ?? contact.waJid.flatMap { digitsOnly($0) }
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -127,63 +131,86 @@ private struct ContactDetailEditor: View {
                         .focused($isFullNameFocused)
                         .onSubmit { persistContactChanges() }
 
-                    HStack(spacing: 6) {
+                    FlowLayout(spacing: 6) {
                         if let location = locationSummary {
                             summaryChip(location, systemImage: "mappin.and.ellipse")
                         }
-                        if let normalizedTG {
-                            summaryChip("@\(normalizedTG)", systemImage: "paperplane")
+
+                        if let normalizedTG,
+                           let url = URL(string: "tg://resolve?domain=\(normalizedTG)") {
+                            ContactChipButton(
+                                title: "@\(normalizedTG)",
+                                systemImage: "paperplane",
+                                helpText: "Открыть Telegram: @\(normalizedTG)",
+                                copyValue: "@\(normalizedTG)",
+                                url: url
+                            )
+                        } else if let phoneDigits,
+                                  let url = URL(string: "https://t.me/+\(phoneDigits)") {
+                            ContactChipButton(
+                                title: "Telegram",
+                                systemImage: "paperplane",
+                                helpText: "Открыть Telegram по номеру: https://t.me/+\(phoneDigits)",
+                                copyValue: "https://t.me/+\(phoneDigits)",
+                                url: url
+                            )
                         }
-                        let normalizedIG = igHandle.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !normalizedIG.isEmpty {
-                            summaryChip(normalizedIG, systemImage: "camera")
+
+                        if let waDigits,
+                           let url = URL(string: "https://wa.me/\(waDigits)") {
+                            ContactChipButton(
+                                title: "WhatsApp",
+                                systemImage: "message",
+                                helpText: "Открыть WhatsApp: https://wa.me/\(waDigits)",
+                                copyValue: "https://wa.me/\(waDigits)",
+                                url: url
+                            )
                         }
-                        if let phone = phones.first?.phoneE164 {
-                            summaryChip(phone, systemImage: "phone")
+
+                        if let normalizedIG,
+                           let url = URL(string: "https://instagram.com/\(normalizedIG)") {
+                            ContactChipButton(
+                                title: "@\(normalizedIG)",
+                                systemImage: "camera",
+                                helpText: "Открыть Instagram: @\(normalizedIG)",
+                                copyValue: "@\(normalizedIG)",
+                                url: url
+                            )
+                        }
+
+                        if let firstPhone, let phoneDigits,
+                           let url = URL(string: "tel:+\(phoneDigits)") {
+                            ContactChipButton(
+                                title: firstPhone.phoneE164,
+                                systemImage: "phone",
+                                helpText: "Позвонить: \(firstPhone.phoneE164)",
+                                copyValue: firstPhone.phoneE164,
+                                url: url
+                            )
                         }
                     }
                 }
 
                 Spacer(minLength: 8)
 
-                HStack(spacing: 6) {
-                    if let normalizedTG {
-                        Button {
-                            if let url = URL(string: "tg://resolve?domain=\(normalizedTG)") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        } label: {
-                            Image(systemName: "paperplane.fill")
-                        }
-                        .help("Открыть Telegram")
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-
-                    if let waDigits = whatsAppDigits(phones: phones) {
-                        Button {
-                            if let url = URL(string: "https://wa.me/\(waDigits)") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        } label: {
-                            Image(systemName: "message.fill")
-                        }
-                        .help("Открыть WhatsApp")
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-
-                    Button("Сохранить") {
-                        persistContactChanges()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                Button("Сохранить") {
+                    persistContactChanges()
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
         }
         .padding(.horizontal, 12)
         .padding(.top, 10)
         .padding(.bottom, 8)
+    }
+
+    private func digitsOnly(_ value: String) -> String? {
+        let digits = value.unicodeScalars
+            .filter { CharacterSet.decimalDigits.contains($0) }
+            .map(String.init)
+            .joined()
+        return digits.isEmpty ? nil : digits
     }
 
     // MARK: - Statuses Section
@@ -1069,6 +1096,49 @@ private struct FlowLayout: Layout {
             subview.place(at: CGPoint(x: currentX, y: currentY), proposal: .unspecified)
             currentX += size.width + spacing
             lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
+private struct ContactChipButton: View {
+    let title: String
+    let systemImage: String
+    let helpText: String
+    let copyValue: String
+    let url: URL
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button {
+            NSWorkspace.shared.open(url)
+        } label: {
+            Label(title, systemImage: systemImage)
+                .font(.caption2.weight(.medium))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                    Color.accentColor.opacity(isHovered ? 0.24 : 0.12),
+                    in: Capsule()
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(Color.accentColor.opacity(isHovered ? 0.45 : 0), lineWidth: 1)
+                )
+                .lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .help(helpText)
+        .onHover { isHovered = $0 }
+        .contextMenu {
+            Button("Открыть") {
+                NSWorkspace.shared.open(url)
+            }
+            Button("Скопировать") {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(copyValue, forType: .string)
+            }
         }
     }
 }
