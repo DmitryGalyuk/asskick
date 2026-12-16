@@ -2,10 +2,14 @@ APP_DIR      := app
 SCHEME       := AssKickApp
 DESTINATION  := platform=macOS
 DERIVED_DATA := .build/DerivedData
+ASSETS  := app/Sources/Assets.xcassets
+ICONSET := $(ASSETS)/AppIcon.appiconset
+
+
 
 .DEFAULT_GOAL := build
 
-.PHONY: help gen build release test run open clean
+.PHONY: help gen build release test run open clean icons
 
 help:
 	@echo "Доступные таргеты:"
@@ -58,3 +62,23 @@ run: build
 
 clean:
 	rm -rf $(APP_DIR)/$(DERIVED_DATA)
+
+
+icons:
+	@test -f icon.png || (echo "icon.png not found" && exit 1)
+	@rm -rf "$(ICONSET)" && mkdir -p "$(ICONSET)"
+	@echo '{"info":{"author":"xcode","version":1}}' > "$(ASSETS)/Contents.json"
+	@set -e; for s in 16 32 128 256 512; do \
+		sips -s format png -z $$s $$s icon.png --out "$(ICONSET)/icon_$${s}x$${s}.png" >/dev/null; \
+		d=$$((s * 2)); \
+		sips -s format png -z $$d $$d icon.png --out "$(ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null; \
+	done
+	@{ \
+		printf '{\n  "images": [\n'; \
+		for s in 16 32 128 256 512; do \
+			if [ $$s = 512 ]; then sep=""; else sep=","; fi; \
+			printf '    {"filename":"icon_%sx%s.png","idiom":"mac","scale":"1x","size":"%sx%s"},\n' $$s $$s $$s $$s; \
+			printf '    {"filename":"icon_%sx%s@2x.png","idiom":"mac","scale":"2x","size":"%sx%s"}%s\n' $$s $$s $$s $$s "$$sep"; \
+		done; \
+		printf '  ],\n  "info": {"author": "xcode", "version": 1}\n}\n'; \
+	} > "$(ICONSET)/Contents.json"
