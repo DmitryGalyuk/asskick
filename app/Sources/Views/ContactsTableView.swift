@@ -105,7 +105,13 @@ struct ContactsTableView: View {
                     )) { contact in
                         contactRow(contact: contact)
                             .tag(contact.id)
-                            .draggable(contact.id)
+                            .draggable("asskick-contact:\(contact.id)") {
+                                Text(contact.displayName)
+                                    .font(.callout.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                            }
                     }
                     .listStyle(.inset)
                 } else {
@@ -587,6 +593,13 @@ struct ContactsTableView: View {
                                 .fixedSize()
                             }
                             .padding(.vertical, 3)
+                            .draggable("asskick-contact:\(participant.contactId)") {
+                                Text(contact.displayName)
+                                    .font(.callout.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                            }
                         }
                     }
                 }

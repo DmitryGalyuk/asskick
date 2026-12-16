@@ -306,6 +306,7 @@ final class CRMStore {
         countryCode: String?,
         city: String?,
         startsAt: Date?,
+        endsAt: Date?,
         description: String?
     ) -> Event? {
         guard let cleanedTitle = Normalization.nilIfBlank(title) else { return nil }
@@ -318,6 +319,7 @@ final class CRMStore {
                     countryCode: Normalization.nilIfBlank(countryCode)?.uppercased(),
                     city: Normalization.nilIfBlank(city),
                     startsAt: startsAt.map { Int64($0.timeIntervalSince1970) },
+                    endsAt: endsAt.map { Int64($0.timeIntervalSince1970) },
                     description: Normalization.nilIfBlank(description),
                     isActive: true
                 )
@@ -334,18 +336,30 @@ final class CRMStore {
         }
     }
 
+    func updateEvent(_ event: Event) {
+        do {
+            try databaseManager.dbWriter.write { db in
+                try event.update(db)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
     func addParticipant(contactId: Int64, to eventId: Int64, status: ParticipantStatus = .candidate) {
         do {
             try databaseManager.dbWriter.write { db in
-                let participant = EventParticipant(
-                    eventId: eventId,
-                    contactId: contactId,
-                    status: status.rawValue,
-                    updatedAt: Int64(Date().timeIntervalSince1970)
+                try db.execute(
+                    sql: """
+                    INSERT OR IGNORE INTO event_participants (event_id, contact_id, status, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    arguments: [eventId, contactId, status.rawValue, Int64(Date().timeIntervalSince1970)]
                 )
-                try participant.save(db)
             }
-            inspectorStore.reloadSelectedContact()
+            if inspectorStore.selectedContactId == contactId {
+                inspectorStore.reloadSelectedContact()
+            }
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -720,6 +734,7 @@ final class InspectorStore {
     private(set) var interactions: [Interaction] = []
     private(set) var reminders: [Reminder] = []
     private(set) var eventParticipants: [EventParticipant] = []
+    private(set) var contactEvents: [Event] = []
     private(set) var referredByContact: Contact?
     private(set) var referredContacts: [Contact] = []
     var lastErrorMessage: String?
@@ -757,6 +772,7 @@ final class InspectorStore {
             interactions = []
             reminders = []
             eventParticipants = []
+            contactEvents = []
             referredByContact = nil
             referredContacts = []
             return
@@ -767,6 +783,7 @@ final class InspectorStore {
         interactions = []
         reminders = []
         eventParticipants = []
+        contactEvents = []
         referredByContact = nil
         referredContacts = []
 
@@ -788,6 +805,18 @@ final class InspectorStore {
                     let eventParticipants = try EventParticipant
                         .filter(Column("contact_id") == contactId)
                         .fetchAll(db)
+                    let eventIds = eventParticipants.map(\.eventId)
+                    let contactEvents = try Event
+                        .filter(eventIds.contains(Column("id")))
+                        .fetchAll(db)
+                        .sorted { lhs, rhs in
+                            if lhs.isPast != rhs.isPast {
+                                return !lhs.isPast
+                            }
+                            let lhsDate = lhs.startsAt ?? 0
+                            let rhsDate = rhs.startsAt ?? 0
+                            return lhs.isPast ? lhsDate > rhsDate : lhsDate < rhsDate
+                        }
 
                     var referredByContact: Contact?
                     if let referredByContactId = contact?.referredByContactId {
@@ -804,6 +833,7 @@ final class InspectorStore {
                         interactions: interactions,
                         reminders: reminders,
                         eventParticipants: eventParticipants,
+                        contactEvents: contactEvents,
                         referredByContact: referredByContact,
                         referredContacts: referredContacts
                     )
@@ -818,6 +848,7 @@ final class InspectorStore {
                     self.interactions = snapshot.interactions
                     self.reminders = snapshot.reminders
                     self.eventParticipants = snapshot.eventParticipants
+                    self.contactEvents = snapshot.contactEvents
                     self.referredByContact = snapshot.referredByContact
                     self.referredContacts = snapshot.referredContacts
                 }
@@ -850,6 +881,7 @@ private struct InspectorSnapshot {
     let interactions: [Interaction]
     let reminders: [Reminder]
     let eventParticipants: [EventParticipant]
+    let contactEvents: [Event]
     let referredByContact: Contact?
     let referredContacts: [Contact]
 }

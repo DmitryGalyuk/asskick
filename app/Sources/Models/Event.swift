@@ -12,9 +12,17 @@ struct Event: Identifiable, Codable, Hashable, FetchableRecord, MutablePersistab
     var countryCode: String?
     var city: String?
     var startsAt: Int64?
+    var endsAt: Int64?
     var description: String?
     var isActive: Bool
     var createdAt: Int64
+
+    var isPast: Bool {
+        guard let timestamp = endsAt ?? startsAt else { return false }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let endOfEventDay = Calendar.current.startOfDay(for: date).addingTimeInterval(86_400)
+        return endOfEventDay <= Date()
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -24,6 +32,7 @@ struct Event: Identifiable, Codable, Hashable, FetchableRecord, MutablePersistab
         case countryCode = "country_code"
         case city
         case startsAt = "starts_at"
+        case endsAt = "ends_at"
         case description
         case isActive = "is_active"
         case createdAt = "created_at"
@@ -37,6 +46,7 @@ struct Event: Identifiable, Codable, Hashable, FetchableRecord, MutablePersistab
         countryCode: String? = nil,
         city: String? = nil,
         startsAt: Int64? = nil,
+        endsAt: Int64? = nil,
         description: String? = nil,
         isActive: Bool = true,
         createdAt: Int64 = Int64(Date().timeIntervalSince1970)
@@ -48,6 +58,7 @@ struct Event: Identifiable, Codable, Hashable, FetchableRecord, MutablePersistab
         self.countryCode = countryCode
         self.city = city
         self.startsAt = startsAt
+        self.endsAt = endsAt
         self.description = description
         self.isActive = isActive
         self.createdAt = createdAt

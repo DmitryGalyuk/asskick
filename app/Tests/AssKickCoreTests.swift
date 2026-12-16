@@ -18,6 +18,34 @@ final class AssKickCoreTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testEventPastStatusUsesEndDateAndCalendarDay() {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+
+        let eventToday = Event(
+            title: "Сегодня",
+            eventType: .webinarMeeting,
+            startsAt: Int64(Date().timeIntervalSince1970)
+        )
+        let eventYesterday = Event(
+            title: "Вчера",
+            eventType: .webinarMeeting,
+            startsAt: Int64(yesterday.timeIntervalSince1970)
+        )
+        let eventEndingTomorrow = Event(
+            title: "Продолжается",
+            eventType: .webinarMeeting,
+            startsAt: Int64(yesterday.timeIntervalSince1970),
+            endsAt: Int64(tomorrow.timeIntervalSince1970)
+        )
+
+        XCTAssertFalse(eventToday.isPast)
+        XCTAssertTrue(eventYesterday.isPast)
+        XCTAssertFalse(eventEndingTomorrow.isPast)
+    }
+
     // 1. Trigger normalization for @username and @ig_handle on insert and update
     func testHandleNormalizationTriggers() throws {
         let draft = ContactDraft(

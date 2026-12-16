@@ -58,7 +58,7 @@ private struct ContactDetailEditor: View {
     @State private var newReminderDueAt: Date = Date().addingTimeInterval(3600)
 
     @State private var timelineFilter: TimelineFilter = .all
-    @State private var quickEntryKind: InteractionType = .note
+    @State private var quickEntryKind: InteractionType = .messageOut
     @State private var quickEntryText: String = ""
 
     @State private var dossierSaveTask: Task<Void, Never>?
@@ -209,6 +209,8 @@ private struct ContactDetailEditor: View {
                 Divider()
                 remindersSection
                 Divider()
+                eventsSection
+                Divider()
                 detailsDisclosure
             }
             .padding(12)
@@ -328,6 +330,121 @@ private struct ContactDetailEditor: View {
             .padding(.top, 8)
         }
         .font(.callout)
+    }
+
+    private var eventsSection: some View {
+        let participantsByEventId = Dictionary(
+            uniqueKeysWithValues: inspectorStore.eventParticipants.map { ($0.eventId, $0) }
+        )
+        let availableEvents = store.events.filter { event in
+            !event.isPast &&
+                !inspectorStore.contactEvents.contains(where: { $0.id == event.id })
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Мероприятия")
+                    .font(.headline)
+                Spacer()
+                Menu {
+                    if availableEvents.isEmpty {
+                        Button("Нет предстоящих мероприятий") {}
+                            .disabled(true)
+                    } else {
+                        ForEach(availableEvents) { event in
+                            Button(event.title) {
+                                guard let eventId = event.id else { return }
+                                store.addParticipant(contactId: contactId, to: eventId)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("+ Добавить", systemImage: "plus")
+                        .font(.caption)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+
+            if inspectorStore.contactEvents.isEmpty {
+                Text("Контакт пока не участвует в мероприятиях")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(inspectorStore.contactEvents) { event in
+                    if let eventId = event.id {
+                        let participant = participantsByEventId[eventId]
+                        let status = participant.flatMap { ParticipantStatus(rawValue: $0.status) } ?? .candidate
+
+                        HStack(alignment: .top, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(event.title)
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(2)
+                                HStack(spacing: 5) {
+                                    if let startsAt = event.startsAt {
+                                        Text(InspectorDateFormatters.eventDate.string(
+                                            from: Date(timeIntervalSince1970: TimeInterval(startsAt))
+                                        ))
+                                    }
+                                    Text(event.format.localizedTitle)
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+
+                                HStack(spacing: 5) {
+                                    Menu {
+                                        ForEach(ParticipantStatus.allCases, id: \.self) { newStatus in
+                                            Button {
+                                                store.updateParticipantStatus(
+                                                    eventId: eventId,
+                                                    contactId: contactId,
+                                                    status: newStatus
+                                                )
+                                            } label: {
+                                                if newStatus == status {
+                                                    Label(newStatus.localizedTitle, systemImage: "checkmark")
+                                                } else {
+                                                    Text(newStatus.localizedTitle)
+                                                }
+                                            }
+                                        }
+                                    } label: {
+                                        Text(status.localizedTitle)
+                                            .font(.caption2)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(participantColor(status).opacity(0.15), in: Capsule())
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .fixedSize()
+
+                                    if event.isPast {
+                                        Text("Прошедшее")
+                                            .font(.caption2)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            Button {
+                                store.removeParticipant(eventId: eventId, contactId: contactId)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Удалить из мероприятия")
+                        }
+                        .padding(8)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Referrals Section
@@ -826,6 +943,16 @@ private struct ContactDetailEditor: View {
         return InspectorDateFormatters.dateTime.string(from: date)
     }
 
+    private func participantColor(_ status: ParticipantStatus) -> Color {
+        switch status {
+        case .candidate: return .secondary
+        case .invited: return .blue
+        case .confirmed: return .green
+        case .attended: return .mint
+        case .declined: return .red
+        }
+    }
+
     private func sourceTitle(_ raw: String) -> String {
         InteractionSource(rawValue: raw)?.localizedTitle ?? raw
     }
@@ -848,6 +975,13 @@ private enum InspectorDateFormatters {
         formatter.locale = Locale(identifier: "ru_RU")
         formatter.dateStyle = .short
         formatter.timeStyle = .short
+        return formatter
+    }()
+
+    static let eventDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "dd MMM"
         return formatter
     }()
 }

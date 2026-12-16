@@ -225,6 +225,13 @@ final class DatabaseManager {
             }
         }
 
+        migrator.registerMigration("v6_event_end_date") { db in
+            let eventColumns = try db.columns(in: "events")
+            if !eventColumns.contains(where: { $0.name == "ends_at" }) {
+                try db.execute(sql: "ALTER TABLE events ADD COLUMN ends_at INTEGER")
+            }
+        }
+
         try migrator.migrate(dbWriter)
     }
 

@@ -9,10 +9,14 @@ struct MainSplitView: View {
     @State private var isShowingNewEvent = false
     @State private var isShowingNewSmartList = false
     @State private var editingSmartList: SmartList?
+    @State private var editingEvent: Event?
+    @State private var isPastEventsExpanded = false
     @State private var targetedEventId: Int64?
     @State private var dropBannerText: String?
+    @State private var eventDateRefresh = Date()
 
     var body: some View {
+        let _ = eventDateRefresh
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 240, ideal: 265, max: 320)
@@ -45,6 +49,19 @@ struct MainSplitView: View {
         }
         .sheet(item: $editingSmartList) { smartList in
             SmartListEditorSheet(store: store, editingList: smartList)
+        }
+        .sheet(item: $editingEvent) { event in
+            NewEventSheet(store: store, editingEvent: event)
+        }
+        .task {
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                } catch {
+                    return
+                }
+                eventDateRefresh = Date()
+            }
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -132,15 +149,23 @@ struct MainSplitView: View {
                 }
 
                 Section {
-                    if store.events.isEmpty {
+                    let activeEvents = store.events
+                        .filter { !$0.isPast }
+                        .sorted { ($0.startsAt ?? Int64.max) < ($1.startsAt ?? Int64.max) }
+                    if activeEvents.isEmpty {
                         Text("Нет активных мероприятий")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(store.events) { event in
+                        ForEach(activeEvents) { event in
                             if let eventId = event.id {
                                 eventRow(event: event, eventId: eventId)
                                     .tag(SidebarSelection.event(eventId))
+                                    .contextMenu {
+                                        Button("Изменить параметры и дату…") {
+                                            editingEvent = event
+                                        }
+                                    }
                             }
                         }
                     }
@@ -156,6 +181,32 @@ struct MainSplitView: View {
                         }
                         .buttonStyle(.plain)
                         .help("Создать мероприятие")
+                    }
+                }
+
+                if store.events.contains(where: \.isPast) {
+                    DisclosureGroup(isExpanded: $isPastEventsExpanded) {
+                        ForEach(store.events
+                            .filter(\.isPast)
+                            .sorted { ($0.startsAt ?? Int64.min) > ($1.startsAt ?? Int64.min) }) { event in
+                            if let eventId = event.id {
+                                eventRow(event: event, eventId: eventId)
+                                    .tag(SidebarSelection.event(eventId))
+                                    .contextMenu {
+                                        Button("Изменить параметры и дату…") {
+                                            editingEvent = event
+                                        }
+                                    }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text("Прошедшие мероприятия")
+                            Spacer()
+                            Text("\(store.events.filter(\.isPast).count)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 
@@ -345,18 +396,29 @@ struct MainSplitView: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(targetedEventId == eventId ? Color.accentColor.opacity(0.22) : Color.clear)
         )
-        .dropDestination(for: Int64.self) { droppedContactIds, _ in
-            guard !droppedContactIds.isEmpty else { return false }
-            for contactId in droppedContactIds {
+        .dropDestination(for: String.self) { droppedPayloads, _ in
+            let contactIds = Array(Set(droppedPayloads.compactMap(contactID(from:))))
+            guard !contactIds.isEmpty else { return false }
+            for contactId in contactIds {
                 store.addParticipant(contactId: contactId, to: eventId, status: .candidate)
             }
-            if let firstId = droppedContactIds.first, let contact = store.contactListItem(id: firstId) {
+            if let firstId = contactIds.first, let contact = store.contactListItem(id: firstId) {
                 showDropBanner("\(contact.displayName) добавлен(а) в «\(event.title)»")
             }
             return true
         } isTargeted: { isTargeted in
             targetedEventId = isTargeted ? eventId : (targetedEventId == eventId ? nil : targetedEventId)
         }
+    }
+
+    private func contactID(from payload: String) -> Int64? {
+        let prefix = "asskick-contact:"
+        guard payload.hasPrefix(prefix),
+              let contactId = Int64(payload.dropFirst(prefix.count)),
+              contactId > 0 else {
+            return nil
+        }
+        return contactId
     }
 
     private func showDropBanner(_ text: String) {

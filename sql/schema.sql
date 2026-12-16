@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS events (
     country_code TEXT,
     city TEXT,
     starts_at INTEGER,
+    ends_at INTEGER,
     description TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL
