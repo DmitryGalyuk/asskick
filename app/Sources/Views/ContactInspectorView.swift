@@ -58,12 +58,14 @@ private struct ContactDetailEditor: View {
     @State private var newReminderDueAt: Date = Date().addingTimeInterval(3600)
 
     @State private var timelineFilter: TimelineFilter = .all
-    @State private var quickEntryKind: QuickInteractionKind = .note
+    @State private var quickEntryKind: InteractionType = .note
     @State private var quickEntryText: String = ""
 
     @State private var dossierSaveTask: Task<Void, Never>?
+    @State private var dossierEditorHeight: CGFloat = 76
     @State private var referrerSearchText: String = ""
     @State private var isReferrerSearchPresented: Bool = false
+    @State private var isDetailsExpanded: Bool = true
     @FocusState private var isFullNameFocused: Bool
 
     init(store: CRMStore, inspectorStore: InspectorStore, contact: Contact, contactId: Int64) {
@@ -92,25 +94,15 @@ private struct ContactDetailEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    headerSection
-                    Divider()
-                    statusesSection
-                    Divider()
-                    referralsSection
-                    Divider()
-                    dossierSection
-                    Divider()
-                    remindersSection
-                    Divider()
-                    timelineSection
-                }
-                .padding(16)
-            }
-
+            headerSection
+            statusesSection
             Divider()
-            quickInteractionBar
+            HStack(alignment: .top, spacing: 0) {
+                leftColumn
+                    .frame(width: 330)
+                Divider()
+                rightColumn
+            }
         }
         .onChange(of: contact) { _, newContact in
             applyContact(newContact, preservingName: isFullNameFocused)
@@ -124,216 +116,224 @@ private struct ContactDetailEditor: View {
 
     private var headerSection: some View {
         let phones = inspectorStore.phones
+        let normalizedTG = Normalization.normalizeHandle(tgUsername)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                TextField("Имя контакта", text: $fullName)
-                    .font(.title2.bold())
-                    .textFieldStyle(.plain)
-                    .focused($isFullNameFocused)
-                    .onSubmit { persistContactChanges() }
-
-                Spacer()
-
-                Button("Сохранить") {
-                    persistContactChanges()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-
-            // Quick messenger launch buttons
-            HStack(spacing: 8) {
-                if let normalizedTG = Normalization.normalizeHandle(tgUsername) {
-                    Button {
-                        if let url = URL(string: "tg://resolve?domain=\(normalizedTG)") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    } label: {
-                        Label("Telegram (@\(normalizedTG))", systemImage: "paperplane.fill")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
-                if let waDigits = whatsAppDigits(phones: phones) {
-                    Button {
-                        if let url = URL(string: "https://wa.me/\(waDigits)") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    } label: {
-                        Label("WhatsApp", systemImage: "message.fill")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-
-            // Social handles & Club ID
-            HStack(spacing: 8) {
-                labeledField("Telegram", text: $tgUsername, placeholder: "@username")
-                labeledField("Instagram", text: $igHandle, placeholder: "@handle")
-                labeledField("Club ID", text: $ccClubId, placeholder: "ID")
-            }
-
-            // Location
-            HStack(spacing: 8) {
-                labeledField("Страна (код)", text: $countryCode, placeholder: "PL / DE / RU")
-                    .frame(maxWidth: 110)
-                labeledField("Город", text: $city, placeholder: "Город")
-            }
-
-            // Birthday (Day, Month, optional Year)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("День рождения")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Picker("День", selection: $birthDay) {
-                        Text("День —").tag(Int?.none)
-                        ForEach(1...31, id: \.self) { day in
-                            Text("\(day)").tag(Int?.some(day))
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 85)
-                    .onChange(of: birthDay) { _, _ in persistContactChanges() }
-
-                    Picker("Месяц", selection: $birthMonth) {
-                        Text("Месяц —").tag(Int?.none)
-                        ForEach(1...12, id: \.self) { month in
-                            Text(monthName(month)).tag(Int?.some(month))
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 120)
-                    .onChange(of: birthMonth) { _, _ in persistContactChanges() }
-
-                    TextField("Год (опц.)", text: $birthYearText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 90)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Имя контакта", text: $fullName)
+                        .font(.title2.bold())
+                        .textFieldStyle(.plain)
+                        .focused($isFullNameFocused)
                         .onSubmit { persistContactChanges() }
-                }
-            }
 
-            // Phones list + add phone
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Телефоны")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-
-                ForEach(phones) { phone in
-                    HStack {
-                        Image(systemName: "phone")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(phone.phoneE164)
-                            .font(.callout.monospaced())
-                        Spacer()
-                        Button {
-                            store.deletePhone(phone)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        if let location = locationSummary {
+                            summaryChip(location, systemImage: "mappin.and.ellipse")
                         }
-                        .buttonStyle(.plain)
+                        if let normalizedTG {
+                            summaryChip("@\(normalizedTG)", systemImage: "paperplane")
+                        }
+                        let normalizedIG = igHandle.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !normalizedIG.isEmpty {
+                            summaryChip(normalizedIG, systemImage: "camera")
+                        }
+                        if let phone = phones.first?.phoneE164 {
+                            summaryChip(phone, systemImage: "phone")
+                        }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
                 }
+
+                Spacer(minLength: 8)
 
                 HStack(spacing: 6) {
-                    TextField("Добавить телефон (+48...)", text: $newPhoneText)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { addPhone() }
-                    Button("Добавить") {
-                        addPhone()
+                    if let normalizedTG {
+                        Button {
+                            if let url = URL(string: "tg://resolve?domain=\(normalizedTG)") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Image(systemName: "paperplane.fill")
+                        }
+                        .help("Открыть Telegram")
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
+
+                    if let waDigits = whatsAppDigits(phones: phones) {
+                        Button {
+                            if let url = URL(string: "https://wa.me/\(waDigits)") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } label: {
+                            Image(systemName: "message.fill")
+                        }
+                        .help("Открыть WhatsApp")
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    Button("Сохранить") {
+                        persistContactChanges()
+                    }
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(Normalization.normalizePhone(newPhoneText) == nil)
                 }
             }
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
     }
 
     // MARK: - Statuses Section
 
     private var statusesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Статусы и квалификация")
-                .font(.headline)
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Отношения")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Picker("Отношения", selection: $relationshipLevel) {
-                        ForEach(RelationshipLevel.allCases, id: \.self) { level in
-                            Text(level.localizedTitle).tag(level)
-                        }
-                    }
-                    .labelsHidden()
-                    .onChange(of: relationshipLevel) { _, _ in persistContactChanges() }
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Этап воронки")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Picker("Этап", selection: $stage) {
-                        ForEach(ContactStage.allCases, id: \.self) { value in
-                            Text(value.localizedTitle).tag(value)
-                        }
-                    }
-                    .labelsHidden()
-                    .onChange(of: stage) { _, _ in persistContactChanges() }
-                }
-            }
-
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Интерес к продукту")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Picker("Продукт", selection: $interestProduct) {
-                        ForEach(InterestStatus.allCases, id: \.self) { status in
-                            Text(status.localizedTitle).tag(status)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .onChange(of: interestProduct) { _, _ in persistContactChanges() }
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Интерес к бизнесу")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Picker("Бизнес", selection: $interestBusiness) {
-                        ForEach(InterestStatus.allCases, id: \.self) { status in
-                            Text(status.localizedTitle).tag(status)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .onChange(of: interestBusiness) { _, _ in persistContactChanges() }
-                }
-            }
-
-            Toggle("Сложный контакт / Не трогать", isOn: $doNotDisturb)
-                .toggleStyle(.switch)
-                .tint(.red)
-                .onChange(of: doNotDisturb) { _, _ in persistContactChanges() }
+        FlowLayout(spacing: 12) {
+            relationshipPicker
+            stagePicker
+            interestPicker(title: "Продукт", selection: $interestProduct)
+            interestPicker(title: "Бизнес", selection: $interestBusiness)
+            dndToggle
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+    }
+
+    private var leftColumn: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                dossierSection
+                Divider()
+                remindersSection
+                Divider()
+                detailsDisclosure
+            }
+            .padding(12)
+        }
+    }
+
+    private var rightColumn: some View {
+        VStack(spacing: 0) {
+            quickInteractionBar
+            Divider()
+            timelineSection
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var detailsDisclosure: some View {
+        DisclosureGroup("Реквизиты и связи", isExpanded: $isDetailsExpanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    labeledField("Telegram", text: $tgUsername, placeholder: "@username")
+                        .frame(maxWidth: .infinity)
+                    labeledField("Instagram", text: $igHandle, placeholder: "@handle")
+                        .frame(maxWidth: .infinity)
+                }
+
+                HStack(spacing: 8) {
+                    labeledField("Club ID", text: $ccClubId, placeholder: "ID")
+                        .frame(maxWidth: .infinity)
+                    labeledField("Страна (код)", text: $countryCode, placeholder: "PL")
+                        .frame(width: 86)
+                }
+
+                labeledField("Город", text: $city, placeholder: "Город")
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("День рождения")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Picker("День", selection: $birthDay) {
+                            Text("День —").tag(Int?.none)
+                            ForEach(1...31, id: \.self) { day in
+                                Text("\(day)").tag(Int?.some(day))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 80)
+                        .onChange(of: birthDay) { _, _ in persistContactChanges() }
+
+                        Picker("Месяц", selection: $birthMonth) {
+                            Text("Месяц —").tag(Int?.none)
+                            ForEach(1...12, id: \.self) { month in
+                                Text(monthName(month)).tag(Int?.some(month))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 110)
+                        .onChange(of: birthMonth) { _, _ in persistContactChanges() }
+
+                        TextField("Год", text: $birthYearText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 58)
+                            .onSubmit { persistContactChanges() }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Телефоны")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    ForEach(inspectorStore.phones) { phone in
+                        HStack(spacing: 6) {
+                            Text(phone.phoneE164)
+                                .font(.callout.monospaced())
+                            Spacer()
+                            Button {
+                                let pasteboard = NSPasteboard.general
+                                pasteboard.clearContents()
+                                pasteboard.setString(phone.phoneE164, forType: .string)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .help("Скопировать")
+                            .buttonStyle(.plain)
+
+                            Button {
+                                store.deletePhone(phone)
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .help("Удалить")
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    }
+
+                    HStack(spacing: 6) {
+                        TextField("Добавить телефон", text: $newPhoneText)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { addPhone() }
+                        Button {
+                            addPhone()
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(Normalization.normalizePhone(newPhoneText) == nil)
+                    }
+                }
+
+                referralsSection
+            }
+            .padding(.top, 8)
+        }
+        .font(.callout)
     }
 
     // MARK: - Referrals Section
 
     private var referralsSection: some View {
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Связи рекомендаций")
                 .font(.headline)
 
@@ -435,7 +435,7 @@ private struct ContactDetailEditor: View {
 
             TextEditor(text: $dossierSummary)
                 .font(.body)
-                .frame(minHeight: 88, maxHeight: 140)
+                .frame(height: dossierEditorHeight)
                 .padding(6)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(
@@ -443,6 +443,7 @@ private struct ContactDetailEditor: View {
                         .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
                 )
                 .onChange(of: dossierSummary) { _, _ in
+                    updateDossierEditorHeight()
                     scheduleDossierAutosave()
                 }
         }
@@ -451,7 +452,7 @@ private struct ContactDetailEditor: View {
     // MARK: - Reminders Section
 
     private var remindersSection: some View {
-        let contactReminders = inspectorStore.reminders
+        let contactReminders = inspectorStore.reminders.filter { !$0.isDone }
 
         return VStack(alignment: .leading, spacing: 8) {
             Text("Задачи по контакту")
@@ -511,7 +512,7 @@ private struct ContactDetailEditor: View {
                     DatePicker("Срок", selection: $newReminderDueAt, displayedComponents: [.date, .hourAndMinute])
                         .labelsHidden()
                     Spacer()
-                    Button("Поставить задачу") {
+                    Button {
                         store.addReminder(
                             contactId: contactId,
                             title: newReminderTitle,
@@ -519,7 +520,10 @@ private struct ContactDetailEditor: View {
                         )
                         newReminderTitle = ""
                         newReminderDueAt = Date().addingTimeInterval(3600)
+                    } label: {
+                        Image(systemName: "plus")
                     }
+                    .help("Добавить задачу")
                     .controlSize(.small)
                     .disabled(newReminderTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -530,65 +534,56 @@ private struct ContactDetailEditor: View {
     // MARK: - Timeline Section
 
     private var timelineSection: some View {
-        let filtered = filteredInteractions
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 7) {
+                if inspectorStore.interactions.isEmpty {
+                    Text("Записей в ленте пока нет")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 12)
+                } else {
+                    ForEach(inspectorStore.interactions) { interaction in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(sourceTitle(interaction.source))
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Color.accentColor.opacity(0.14))
+                                    .clipShape(Capsule())
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Единая лента")
-                    .font(.headline)
-                Spacer()
-                Picker("Фильтр ленты", selection: $timelineFilter) {
-                    ForEach(TimelineFilter.allCases, id: \.self) { filter in
-                        Text(filter.title).tag(filter)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 280)
-            }
-
-            if filtered.isEmpty {
-                Text("Записей в ленте пока нет")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(filtered) { interaction in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(sourceTitle(interaction.source))
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Color.accentColor.opacity(0.14))
-                                .clipShape(Capsule())
-
-                            Text(typeTitle(interaction.type))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-
-                            if interaction.isMeaningfulTouch {
-                                Image(systemName: "bolt.fill")
+                                Text(typeTitle(interaction.type))
                                     .font(.caption2)
-                                    .foregroundStyle(.orange)
-                                    .help("Значимое касание")
+                                    .foregroundStyle(.secondary)
+
+                                if interaction.isMeaningfulTouch {
+                                    Image(systemName: "bolt.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                        .help("Значимое касание")
+                                }
+
+                                Spacer()
+
+                                Text(formatDateTime(interaction.happenedAt))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
 
-                            Spacer()
-
-                            Text(formatDateTime(interaction.happenedAt))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            Text(interaction.content)
+                                .font(.callout)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-
-                        Text(interaction.content)
-                            .font(.callout)
-                            .textSelection(.enabled)
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
                     }
-                    .padding(8)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
+            .padding(12)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var filteredInteractions: [Interaction] {
@@ -608,19 +603,19 @@ private struct ContactDetailEditor: View {
         }
     }
 
-    // MARK: - Bottom Quick Interaction Bar
+    // MARK: - Top Quick Interaction Bar
 
     private var quickInteractionBar: some View {
         HStack(spacing: 8) {
             Picker("Тип", selection: $quickEntryKind) {
-                ForEach(QuickInteractionKind.allCases, id: \.self) { kind in
-                    Text(kind.title).tag(kind)
+                ForEach(InteractionType.allCases, id: \.self) { type in
+                    Text(type.localizedTitle).tag(type)
                 }
             }
             .labelsHidden()
-            .frame(width: 135)
+            .fixedSize()
 
-            TextField("Быстрая запись: заметка, звонок, встреча или касание...", text: $quickEntryText)
+            TextField("Быстрая запись: заметка, звонок или встреча...", text: $quickEntryText)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { submitQuickInteraction() }
 
@@ -629,6 +624,7 @@ private struct ContactDetailEditor: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.regular)
+            .fixedSize()
             .disabled(quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(10)
@@ -656,6 +652,7 @@ private struct ContactDetailEditor: View {
         doNotDisturb = contact.doNotDisturb
         referredByContactId = contact.referredByContactId
         dossierSummary = contact.dossierSummary ?? ""
+        updateDossierEditorHeight()
     }
 
     private func persistContactChanges() {
@@ -708,9 +705,9 @@ private struct ContactDetailEditor: View {
         store.addInteraction(
             contactId: contactId,
             source: .manual,
-            type: quickEntryKind.interactionType,
+            type: quickEntryKind,
             content: text,
-            isMeaningfulTouch: quickEntryKind.isMeaningfulTouch
+            isMeaningfulTouch: quickEntryKind != .note
         )
         quickEntryText = ""
     }
@@ -724,6 +721,79 @@ private struct ContactDetailEditor: View {
             return digits.isEmpty ? nil : digits
         }
         return nil
+    }
+
+    private var locationSummary: String? {
+        let country = countryCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let city = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = [country, city].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var relationshipPicker: some View {
+        Picker("Отношения", selection: $relationshipLevel) {
+            ForEach(RelationshipLevel.allCases, id: \.self) { level in
+                Text(level.localizedTitle).tag(level)
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Отношения")
+        .onChange(of: relationshipLevel) { _, _ in persistContactChanges() }
+    }
+
+    private var stagePicker: some View {
+        Picker("Этап", selection: $stage) {
+            ForEach(ContactStage.allCases, id: \.self) { value in
+                Text(value.localizedTitle).tag(value)
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Этап воронки")
+        .onChange(of: stage) { _, _ in persistContactChanges() }
+    }
+
+    private var dndToggle: some View {
+        Toggle("Не трогать", isOn: $doNotDisturb)
+            .toggleStyle(.checkbox)
+            .fixedSize()
+            .foregroundStyle(doNotDisturb ? .red : .primary)
+            .onChange(of: doNotDisturb) { _, _ in persistContactChanges() }
+    }
+
+    private func summaryChip(_ text: String, systemImage: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.accentColor.opacity(0.12), in: Capsule())
+            .lineLimit(1)
+    }
+
+    private func interestPicker(title: String, selection: Binding<InterestStatus>) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Picker(title, selection: selection) {
+                ForEach(InterestStatus.allCases, id: \.self) { status in
+                    Text(status == .none ? "?" : status.localizedTitle).tag(status)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .onChange(of: selection.wrappedValue) { _, _ in persistContactChanges() }
+        }
+        .fixedSize()
+    }
+
+    private func updateDossierEditorHeight() {
+        let lineCount = max(1, dossierSummary.split(separator: "\n", omittingEmptySubsequences: false).count)
+        let estimated = CGFloat(lineCount) * 18 + 22
+        dossierEditorHeight = min(180, max(76, estimated))
     }
 
     private func labeledField(_ title: String, text: Binding<String>, placeholder: String) -> some View {
