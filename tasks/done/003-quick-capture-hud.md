@@ -53,6 +53,6 @@
 - [ ] `cd app && xcodegen generate && xcodebuild test -scheme AssKickApp -destination 'platform=macOS'` проходит без ошибок.
 
 ## Отчёт о выполнении
-- **Сделано:**
-- **Изменённые файлы:**
-- **Нюансы / Техдолг:**
+- **Сделано:** Реализовано плавающее HUD-окно с прицелом и панелью быстрого захвата, режимами разового кадра и серии со скроллом, OCR через Vision, разбором кадров через локальный CLI `fm`, выбором/созданием контакта и транзакционным сохранением касаний. HUD использует `CRMStore.allContacts` и `SearchNormalizer` для мгновенного выбора существующего контакта. При сохранении обновляется FTS5, `last_interaction_at` сохраняет максимальную дату касания, кэш контактов и активный `InspectorStore` обновляются сразу.
+- **Изменённые файлы:** `app/Sources/HUD/FloatingHudPanel.swift`, `app/Sources/Views/MainSplitView.swift`, `app/Sources/Services/CRMStore.swift`, `app/Sources/Models/Enums.swift`, `sql/schema.sql`, `tasks/003-quick-capture-hud.md`
+- **Нюансы / Техдолг:** Для снимка требуется системное разрешение Screen Recording. Доступ проверяется при захвате и запрашивается через macOS. В `interactions.type` нет SQLite `CHECK`-ограничения, поэтому отдельная миграция для значений `like` и `comment` не требуется; типы добавлены в enum и комментарии схемы.

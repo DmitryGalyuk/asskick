@@ -606,6 +606,108 @@ final class CRMStore {
             lastErrorMessage = error.localizedDescription
         }
     }
+
+    func saveQuickCapture(
+        contactId: Int64?,
+        newName: String?,
+        handles: HudHandles,
+        dossierFacts: String?,
+        suggestedStage: ContactStage?,
+        interactions: [HudInteractionDraft],
+        source: String
+    ) throws {
+        let now = Int64(Date().timeIntervalSince1970)
+        let savedContactId = try databaseManager.dbWriter.write { db -> Int64 in
+            var contact: Contact
+            if let contactId {
+                guard var existing = try Contact.fetchOne(db, key: contactId) else {
+                    throw DatabaseError.invalidContactID
+                }
+                if let facts = Normalization.nilIfBlank(dossierFacts),
+                   let existingFacts = Normalization.nilIfBlank(existing.dossierSummary),
+                   !existingFacts.contains(facts) {
+                    let existingFacts = Normalization.nilIfBlank(existing.dossierSummary)
+                    existing.dossierSummary = [existingFacts, facts].compactMap { $0 }.joined(separator: "\n")
+                } else if let facts = Normalization.nilIfBlank(dossierFacts),
+                          Normalization.nilIfBlank(existing.dossierSummary) == nil {
+                    existing.dossierSummary = facts
+                }
+                if let suggestedStage,
+                   existing.stage == .new {
+                    existing.stage = suggestedStage
+                }
+                existing.tgUsername = Normalization.nilIfBlank(handles.telegram) ?? existing.tgUsername
+                existing.igHandle = Normalization.nilIfBlank(handles.instagram) ?? existing.igHandle
+                existing.fbUrl = Normalization.nilIfBlank(handles.linkedin) ?? existing.fbUrl
+                if let phone = handles.phone {
+                    _ = try databaseManager.addPhone(phone, to: contactId, in: db)
+                }
+                contact = try databaseManager.saveContact(existing, in: db)
+            } else {
+                let name = Normalization.nilIfBlank(newName) ?? "Новый контакт"
+                contact = Contact(
+                    fullName: name,
+                    tgUsername: handles.telegram,
+                    igHandle: handles.instagram,
+                    fbUrl: handles.linkedin,
+                    dossierSummary: dossierFacts,
+                    stage: suggestedStage ?? .new,
+                    createdAt: now,
+                    updatedAt: now
+                )
+                contact = try databaseManager.saveContact(contact, in: db)
+                guard let id = contact.id else { throw DatabaseError.invalidContactID }
+                if let phone = handles.phone {
+                    _ = try databaseManager.addPhone(phone, to: id, in: db)
+                }
+            }
+            guard let id = contact.id else { throw DatabaseError.invalidContactID }
+
+            var maxTimestamp: Int64 = 0
+            for draft in interactions where draft.isSelected {
+                let timestamp = Self.hudDateTimestamp(draft.date)
+                maxTimestamp = max(maxTimestamp, timestamp)
+                let externalHash = "hud-\(id)-\(timestamp)-\(draft.summary.hashValue)"
+                var interaction = Interaction(
+                    contactId: id,
+                    source: source,
+                    type: draft.type.rawValue,
+                    content: draft.summary,
+                    happenedAt: timestamp,
+                    isMeaningfulTouch: true,
+                    externalHash: externalHash
+                )
+                _ = try databaseManager.recordInteraction(interaction, in: db)
+            }
+            if maxTimestamp > 0 {
+                try db.execute(
+                    sql: """
+                    UPDATE contacts
+                    SET last_interaction_at = MAX(COALESCE(last_interaction_at, 0), ?),
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    arguments: [maxTimestamp, now, id]
+                )
+                try databaseManager.reindexContact(contactId: id, in: db)
+            }
+            return id
+        }
+
+        refreshContactListItem(contactId: savedContactId)
+        if selectedContactId == savedContactId {
+            inspectorStore.reloadSelectedContact()
+        }
+    }
+
+    private static func hudDateTimestamp(_ value: String) -> Int64 {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return Int64((formatter.date(from: value) ?? Date()).timeIntervalSince1970)
+    }
 }
 
 @Observable

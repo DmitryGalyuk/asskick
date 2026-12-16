@@ -116,6 +116,7 @@ enum InteractionSource: String, Codable, CaseIterable, Hashable {
     case whatsapp
     case instagram
     case facebook
+    case linkedin
     case manual
     case appleNotes = "apple_notes"
     case excel
@@ -127,6 +128,7 @@ enum InteractionSource: String, Codable, CaseIterable, Hashable {
         case .whatsapp: return "WhatsApp"
         case .instagram: return "Instagram"
         case .facebook: return "Facebook"
+        case .linkedin: return "LinkedIn"
         case .manual: return "Вручную"
         case .appleNotes: return "Apple Notes"
         case .excel: return "Excel"
@@ -140,6 +142,8 @@ enum InteractionType: String, Codable, CaseIterable, Hashable {
     case messageIn = "message_in"
     case messageOut = "message_out"
     case likeComment = "like_comment"
+    case like
+    case comment
     case call
     case meeting
     case note
@@ -150,6 +154,8 @@ enum InteractionType: String, Codable, CaseIterable, Hashable {
         case .messageIn: return "Входящее"
         case .messageOut: return "Исходящее"
         case .likeComment: return "Лайк / Коммент"
+        case .like: return "Лайк"
+        case .comment: return "Коммент"
         case .call: return "Звонок"
         case .meeting: return "Встреча"
         case .note: return "Заметка"

@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS interactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
     source TEXT NOT NULL, -- 'telegram', 'whatsapp', 'instagram', 'facebook', 'manual', 'apple_notes', 'excel', 'cc_api'
-    type TEXT NOT NULL,   -- 'message_in', 'message_out', 'like_comment', 'call', 'meeting', 'note', 'order_event'
+    type TEXT NOT NULL,   -- 'message_in', 'message_out', 'like_comment', 'like', 'comment', 'call', 'meeting', 'note', 'order_event'
     content TEXT NOT NULL,
     happened_at INTEGER NOT NULL,
     is_meaningful_touch INTEGER NOT NULL DEFAULT 1,
