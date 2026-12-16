@@ -476,6 +476,107 @@ final class AssKickCoreTests: XCTestCase {
         )
     }
 
+    func testCrossScriptPhoneticNormalization() throws {
+        let groups: [[String]] = [
+            ["Галюк", "Haliuk", "Galyuk", "Galiuk"],
+            ["Дзмітрый", "Dzmitry", "Dmitry"],
+            ["Сяргей", "Siarhei", "Sergey"],
+            ["Вольга", "Volha", "Olga"],
+            ["Аляксандр", "Aliaksandr", "Aleksandr"],
+            ["Богдан", "Bohdan", "Bogdan"],
+            ["Сергій", "Serhii", "Serhiy", "Sergey"],
+            ["Олександр", "Oleksandr", "Aleksandr", "Alexander"],
+            ["Олена", "Olena", "Alena", "Elena"],
+            ["Қайрат", "Qairat", "Kairat"],
+            ["Қасым", "Qasym", "Qassym", "Kassym", "Kasym", "Kassym"],
+            ["Жанар", "Janar", "Zhanar"],
+            ["Әлия", "Aliya", "Äliya"],
+            ["Нұрлан", "Nurlan", "Nūrlan"],
+            ["Łukasz", "Lukasz", "Лукаш"],
+            ["Wiktoria", "Viktoria", "Виктория"],
+            ["Serhii", "Serhi"],
+            ["Hanna", "Hana"],
+            ["Asset", "Aset"],
+            ["Erjan", "Yerzhan", "Ержан"]
+        ]
+
+        for group in groups {
+            let commonKeys = group.map { name -> Set<String> in
+                Set(SearchNormalizer.queryTokens(from: name))
+            }
+            let firstKey = commonKeys[0].first
+            XCTAssertNotNil(firstKey, "No key generated for \(group[0])")
+            for (index, name) in group.enumerated() {
+                let indexed = SearchNormalizer.indexableText(from: name)
+                for key in commonKeys[index] {
+                    XCTAssertTrue(
+                        indexed.split(separator: " ").map(String.init).contains(key),
+                        "'\(name)' index '\(indexed)' does not contain key '\(key)'"
+                    )
+                }
+            }
+            if let firstKey {
+                for name in group.dropFirst() {
+                    let keys = Set(SearchNormalizer.queryTokens(from: name))
+                    XCTAssertTrue(
+                        keys.contains(firstKey),
+                        "'\(group[0])' key '\(firstKey)' does not match '\(name)' keys \(keys)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testCrossScriptSearchBlobAndFTSIndex() throws {
+        guard case .created(let contact) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Дзмітрый Сяргей")
+        ), let contactId = contact.id else {
+            return XCTFail("Failed to create contact")
+        }
+
+        let store = CRMStore(databaseManager: dbManager)
+        let item = try XCTUnwrap(store.contactListItem(id: contactId))
+        XCTAssertTrue(item.matches(searchText: "Dzmitry Sergey"))
+        XCTAssertTrue(item.matches(searchText: "Dmitry Siarhei"))
+
+        let ftsMatches = try dbManager.dbWriter.read { db in
+            try dbManager.searchContactIDs(query: "Dzmitry Sergey", in: db)
+        }
+        XCTAssertEqual(ftsMatches, [contactId])
+
+        guard case .created(let kazakh) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Қасым Жанар")
+        ), let kazakhId = kazakh.id else {
+            return XCTFail("Failed to create Kazakh contact")
+        }
+
+        let kazakhStore = CRMStore(databaseManager: dbManager)
+        let kazakhItem = try XCTUnwrap(kazakhStore.contactListItem(id: kazakhId))
+        XCTAssertTrue(kazakhItem.matches(searchText: "Kasym Janar"))
+        XCTAssertTrue(kazakhItem.matches(searchText: "Kassym Zhanar"))
+    }
+
+    func testPolishAndUkrainianCrossScriptSearch() throws {
+        let names = [
+            "Łukasz": ["Lukasz", "Лукаш"],
+            "Bohdan": ["Богдан", "Bogdan"],
+            "Olena": ["Олена", "Elena", "Alena"],
+            "Oleksandr": ["Олександр", "Aleksandr", "Alexander"],
+            "Wiktoria": ["Виктория", "Viktoria"]
+        ]
+
+        for (latin, variants) in names {
+            let latinIndexed = SearchNormalizer.indexableText(from: latin)
+            for variant in variants {
+                let variantKeys = SearchNormalizer.queryTokens(from: variant)
+                XCTAssertTrue(
+                    variantKeys.contains { latinIndexed.split(separator: " ").map(String.init).contains($0) },
+                    "'\(variant)' does not match '\(latin)'"
+                )
+            }
+        }
+    }
+
     func testOffersMigrationPreservesContactsAndInteractions() throws {
         let databaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("AssKick-migration-\(UUID().uuidString).sqlite")

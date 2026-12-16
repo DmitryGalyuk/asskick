@@ -176,6 +176,55 @@ final class DatabaseManager {
             try db.execute(sql: "DROP TABLE IF EXISTS offers")
         }
 
+        migrator.registerMigration("v5_search_normalizer_rebuild") { db in
+            try db.execute(sql: "DELETE FROM search_index")
+
+            let contacts = try Contact.fetchAll(db)
+            for contact in contacts {
+                guard let contactId = contact.id else { continue }
+                let phones = try ContactPhone
+                    .filter(Column("contact_id") == contactId)
+                    .fetchAll(db)
+                var parts: [String] = [
+                    contact.fullName,
+                    SearchNormalizer.indexableText(from: contact.fullName)
+                ]
+                let optionalStrings: [String?] = [
+                    contact.tgUsername, contact.tgId, contact.waJid, contact.igHandle,
+                    contact.fbUrl, contact.ccClubId, contact.ccUplineId, contact.countryCode,
+                    contact.city, contact.dossierSummary, contact.extraJson
+                ]
+                for value in optionalStrings {
+                    if let nonBlank = Normalization.nilIfBlank(value) {
+                        parts.append(nonBlank)
+                    }
+                }
+                for phone in phones {
+                    parts.append(phone.phoneE164)
+                    parts.append(phone.phoneDigits)
+                }
+                try db.execute(
+                    sql: """
+                    INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+                    VALUES ('contact', ?, ?, ?)
+                    """,
+                    arguments: [contactId, contactId, parts.joined(separator: " ")]
+                )
+            }
+
+            let interactions = try Interaction.fetchAll(db)
+            for interaction in interactions {
+                guard let interactionId = interaction.id else { continue }
+                try db.execute(
+                    sql: """
+                    INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+                    VALUES ('interaction', ?, ?, ?)
+                    """,
+                    arguments: [interactionId, interaction.contactId, SearchNormalizer.indexableText(from: interaction.content)]
+                )
+            }
+        }
+
         try migrator.migrate(dbWriter)
     }
 
@@ -196,7 +245,10 @@ final class DatabaseManager {
             .filter(Column("contact_id") == contactId)
             .fetchAll(db)
 
-        var parts: [String] = [contact.fullName]
+        var parts: [String] = [
+            contact.fullName,
+            SearchNormalizer.indexableText(from: contact.fullName)
+        ]
         let optionalStrings: [String?] = [
             contact.tgUsername,
             contact.tgId,
@@ -323,7 +375,7 @@ final class DatabaseManager {
             INSERT INTO search_index (entity_type, entity_id, contact_id, content)
             VALUES ('interaction', ?, ?, ?)
             """,
-            arguments: [interactionId, interaction.contactId, content]
+            arguments: [interactionId, interaction.contactId, SearchNormalizer.indexableText(from: content)]
         )
     }
 
@@ -337,9 +389,24 @@ final class DatabaseManager {
 
     /// Searches `search_index` (`FTS5`) and returns matching unique `contact_id` values.
     func searchContactIDs(query: String, in db: Database) throws -> [Int64] {
-        guard let ftsQuery = Normalization.buildFTSPrefixQuery(from: query) else {
+        let rawTokens = query
+            .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet.punctuationCharacters))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !rawTokens.isEmpty else {
             return []
         }
+
+        let ftsGroups = rawTokens.map { token -> String in
+            let terms = Set(SearchNormalizer.indexableText(from: token).split(separator: " ").map(String.init))
+                .filter { !$0.isEmpty }
+                .map { "\"\($0.replacingOccurrences(of: "\"", with: ""))*\"" }
+            if terms.count <= 1 {
+                return terms.first ?? "\"\(token.replacingOccurrences(of: "\"", with: ""))*\""
+            }
+            return "(" + terms.joined(separator: " OR ") + ")"
+        }
+        let ftsQuery = ftsGroups.joined(separator: " AND ")
         return try Int64.fetchAll(
             db,
             sql: "SELECT DISTINCT contact_id FROM search_index WHERE search_index MATCH ?",

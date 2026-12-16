@@ -20,7 +20,8 @@ struct ContactListItem: Identifiable, Hashable, FetchableRecord, Sendable {
     var searchBlob: String
 
     func matches(searchText: String) -> Bool {
-        let tokens = searchText.lowercased().split(whereSeparator: \.isWhitespace)
+        let tokens = SearchNormalizer.queryTokens(from: searchText)
+        guard !tokens.isEmpty else { return true }
         return tokens.allSatisfy { searchBlob.contains($0) }
     }
 
@@ -40,6 +41,6 @@ struct ContactListItem: Identifiable, Hashable, FetchableRecord, Sendable {
         updatedAt = row["updated_at"]
         tgUsername = row["tg_username"]
         let searchContent: String = row["search_content"]
-        searchBlob = searchContent.lowercased()
+        searchBlob = SearchNormalizer.indexableText(from: searchContent)
     }
 }

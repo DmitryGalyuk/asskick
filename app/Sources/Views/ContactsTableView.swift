@@ -888,10 +888,7 @@ private enum ContactListFiltering {
         _ contacts: [ContactListItem],
         request: ContactListFilterRequest
     ) -> [ContactListItem]? {
-        let queryTokens = request.searchText
-            .lowercased()
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
+        let queryTokens = SearchNormalizer.queryTokens(from: request.searchText)
         let locationQuery = request.locationFilter.lowercased()
 
         if request.sidebarSelection == .allContacts,
