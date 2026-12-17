@@ -167,6 +167,17 @@ private struct ContactDetailEditor: View {
                             )
                         }
 
+                         if let phoneDigits,
+                           let url = URL(string: "viber://chat/?number=%2B\(phoneDigits)") {
+                            ContactChipButton(
+                                title: "Viber",
+                                systemImage: "message",
+                                helpText: "Открыть Viber: viber://chat/?number=%2B\(phoneDigits)",
+                                copyValue: "viber://chat/?number=%2B\(phoneDigits)",
+                                url: url
+                            )
+                        }
+
                         if let normalizedIG,
                            let url = URL(string: "https://instagram.com/\(normalizedIG)") {
                             ContactChipButton(
