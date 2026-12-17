@@ -2,6 +2,8 @@ APP_DIR      := app
 SCHEME       := AssKickApp
 DESTINATION  := platform=macOS
 DERIVED_DATA := .build/DerivedData
+LOG_SUBSYSTEM ?= com.galyuk.asskick.app
+ARGS ?= --last 30m
 ASSETS  := app/Sources/Assets.xcassets
 ICONSET := $(ASSETS)/AppIcon.appiconset
 
@@ -9,7 +11,7 @@ ICONSET := $(ASSETS)/AppIcon.appiconset
 
 .DEFAULT_GOAL := help
 
-.PHONY: help gen build release test run open clean icons
+.PHONY: help gen build release test run open clean icons logs logs-stream
 
 help:
 	@echo "Доступные таргеты:"
@@ -21,6 +23,8 @@ help:
 	@echo "  make gen      — перегенерировать .xcodeproj через xcodegen"
 	@echo "  make clean    — удалить артефакты сборки (DerivedData)"
 	@echo "  make icons    — сгенерировать иконки для приложения"
+	@echo "  make logs     — показать логи (например: ARGS=\"--last 5m\" CAT=AppLog)"
+	@echo "  make logs-stream — следить за логами в реальном времени (опционально CAT=AppLog)"
 
 gen:
 	cd $(APP_DIR) && xcodegen generate
@@ -63,6 +67,12 @@ run: build
 
 clean:
 	rm -rf $(APP_DIR)/$(DERIVED_DATA)
+
+logs:
+	@log show --style compact --info --predicate 'subsystem == "$(LOG_SUBSYSTEM)"$(if $(CAT), AND category == "$(CAT)")' $(ARGS)
+
+logs-stream:
+	@log stream --style compact --level info --predicate 'subsystem == "$(LOG_SUBSYSTEM)"$(if $(CAT), AND category == "$(CAT)")'
 
 
 icons:

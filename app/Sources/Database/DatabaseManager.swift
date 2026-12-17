@@ -78,7 +78,13 @@ final class DatabaseManager {
 
     init(dbWriter: any DatabaseWriter) throws {
         self.dbWriter = dbWriter
-        try runMigrations()
+        do {
+            try runMigrations()
+            AppLog.info("Database initialized and migrations completed.", category: .db)
+        } catch {
+            AppLog.error("Database initialization or migration failed.", category: .db)
+            throw error
+        }
     }
 
     private func runMigrations() throws {

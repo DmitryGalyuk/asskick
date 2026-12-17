@@ -1,6 +1,6 @@
 name: AssKick
 options:
-  bundleIdPrefix: com.asskick
+  bundleIdPrefix: com.galyuk.asskick
   deploymentTarget:
     macOS: "14.0"
 packages:
@@ -25,7 +25,7 @@ targets:
         product: GRDB
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.asskick.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.galyuk.asskick.app
         PRODUCT_NAME: AssKick
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: AssKick
@@ -47,7 +47,7 @@ targets:
         product: GRDB
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.asskick.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.galyuk.asskick.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AssKick.app/Contents/MacOS/AssKick"
         BUNDLE_LOADER: "$(TEST_HOST)"

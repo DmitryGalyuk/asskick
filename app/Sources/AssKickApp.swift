@@ -4,6 +4,10 @@ import SwiftUI
 struct AssKickApp: App {
     @State private var store = CRMStore()
 
+    init() {
+        UncaughtExceptionLogger.install()
+    }
+
     var body: some Scene {
         WindowGroup {
             MainSplitView(store: store)
