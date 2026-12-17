@@ -397,7 +397,7 @@ private struct ContactDetailEditor: View {
                         }
                     }
                 } label: {
-                    Label("+ Добавить", systemImage: "plus")
+                    Label("Добавить", systemImage: "plus")
                         .font(.caption)
                 }
                 .menuStyle(.borderlessButton)
