@@ -249,6 +249,12 @@ private struct ContactDetailEditor: View {
                 Divider()
                 eventsSection
                 Divider()
+                CoralOrdersSection(
+                    contactId: contactId,
+                    ccClubId: ccClubId,
+                    repository: CoralOrderRepository(databaseManager: store.databaseManager)
+                )
+                Divider()
                 detailsDisclosure
             }
             .padding(12)

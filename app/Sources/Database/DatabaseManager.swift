@@ -238,6 +238,41 @@ final class DatabaseManager {
             }
         }
 
+        migrator.registerMigration("v7_coral_orders") { db in
+            try db.execute(sql: """
+            CREATE TABLE coral_orders (
+                order_id TEXT PRIMARY KEY,
+                contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+                member_id INTEGER NOT NULL,
+                period_month TEXT NOT NULL,
+                operating_day TEXT,
+                amount REAL NOT NULL DEFAULT 0,
+                currency TEXT NOT NULL DEFAULT '',
+                points REAL NOT NULL DEFAULT 0,
+                synced_at TEXT NOT NULL
+            );
+
+            CREATE TABLE coral_order_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id TEXT NOT NULL REFERENCES coral_orders(order_id) ON DELETE CASCADE,
+                product_code TEXT,
+                product_name TEXT NOT NULL,
+                quantity REAL,
+                amount REAL,
+                points REAL
+            );
+
+            CREATE INDEX idx_coral_orders_contact_period
+                ON coral_orders (contact_id, period_month DESC, operating_day DESC);
+            CREATE INDEX idx_coral_orders_member_period
+                ON coral_orders (member_id, period_month DESC, operating_day DESC);
+            CREATE INDEX idx_coral_orders_period
+                ON coral_orders (period_month DESC);
+            CREATE INDEX idx_coral_order_items_order_id
+                ON coral_order_items (order_id);
+            """)
+        }
+
         try migrator.migrate(dbWriter)
     }
 

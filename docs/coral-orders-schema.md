@@ -1,0 +1,91 @@
+# Схема истории закупок Coral Club
+
+## Идентификатор клиента
+
+В `contacts.cc_club_id` используется nullable-тип `TEXT`; на столбце есть индекс `idx_contacts_cc_club_id`. При импорте `member_id` преобразуется в десятичную строку, а пробелы в значении `cc_club_id` удаляются через `TRIM` перед сравнением. При нескольких совпадениях выбирается контакт с минимальным `id`.
+
+## Таблицы
+
+Схема добавлена последовательной миграцией GRDB `v7_coral_orders`.
+
+### `coral_orders`
+
+| Столбец | SQLite | Ограничения |
+| --- | --- | --- |
+| `order_id` | `TEXT` | Первичный ключ |
+| `contact_id` | `INTEGER` | `NOT NULL`, внешний ключ на `contacts(id) ON DELETE CASCADE` |
+| `member_id` | `INTEGER` | `NOT NULL`, Coral ID на момент импорта |
+| `period_month` | `TEXT` | `NOT NULL`, формат `YYYY-MM` |
+| `operating_day` | `TEXT` | Nullable, формат `YYYY-MM-DD` |
+| `amount` | `REAL` | `NOT NULL DEFAULT 0` |
+| `currency` | `TEXT` | `NOT NULL DEFAULT ''` |
+| `points` | `REAL` | `NOT NULL DEFAULT 0` |
+| `synced_at` | `TEXT` | `NOT NULL`, ISO-8601 UTC |
+
+`lastPurchaseDay` вычисляется по `MAX(operating_day)` и отдельно в `contacts` не хранится.
+
+### `coral_order_items`
+
+| Столбец | SQLite | Ограничения |
+| --- | --- | --- |
+| `id` | `INTEGER` | `PRIMARY KEY AUTOINCREMENT` |
+| `order_id` | `TEXT` | `NOT NULL`, внешний ключ на `coral_orders(order_id) ON DELETE CASCADE` |
+| `product_code` | `TEXT` | Nullable |
+| `product_name` | `TEXT` | `NOT NULL` |
+| `quantity` | `REAL` | Nullable |
+| `amount` | `REAL` | Nullable |
+| `points` | `REAL` | Nullable |
+
+### Индексы
+
+- `idx_coral_orders_contact_period` — `(contact_id, period_month DESC, operating_day DESC)`
+- `idx_coral_orders_member_period` — `(member_id, period_month DESC, operating_day DESC)`
+- `idx_coral_orders_period` — `(period_month DESC)`
+- `idx_coral_order_items_order_id` — `(order_id)`
+
+## Неизвестный клиент и повторный импорт
+
+Если `member_id` не найден в `contacts` после сопоставления с `cc_club_id`, заказ и его позиции **не сохраняются**. Репозиторий возвращает `.skippedContactNotFound(memberId:)`, пишет безопасное предупреждение в категорию `sync` и передаёт безопасное уведомление интерфейсу `ErrorNotifier`. По умолчанию используется `NoopErrorNotifier`: системный уведомитель будет подключён вместе с будущим фоновым импортом; реальные сетевые запросы и разрешения уведомлений в этой задаче не добавляются. Python-импортёр должен пропускать такой заказ, логировать `member_id` и выводить список пропусков в итоговой сводке.
+
+Идемпотентная запись выполняется в одной транзакции:
+
+```sql
+SELECT id
+FROM contacts
+WHERE TRIM(cc_club_id) = :member_id_as_text
+ORDER BY id
+LIMIT 1;
+
+-- If no contact is found, finish the transaction without writing.
+INSERT INTO coral_orders (
+    order_id, contact_id, member_id, period_month, operating_day,
+    amount, currency, points, synced_at
+)
+VALUES (
+    :order_id, :contact_id, :member_id, :period_month, :operating_day,
+    :amount, :currency, :points, :synced_at
+)
+ON CONFLICT(order_id) DO UPDATE SET
+    contact_id = excluded.contact_id,
+    member_id = excluded.member_id,
+    period_month = excluded.period_month,
+    operating_day = excluded.operating_day,
+    amount = excluded.amount,
+    currency = excluded.currency,
+    points = excluded.points,
+    synced_at = excluded.synced_at;
+
+DELETE FROM coral_order_items WHERE order_id = :order_id;
+
+-- Insert every order item; duplicate items are intentionally preserved.
+INSERT INTO coral_order_items (
+    order_id, product_code, product_name, quantity, amount, points
+)
+VALUES (
+    :order_id, :product_code, :product_name, :quantity, :item_amount, :item_points
+);
+```
+
+## Маппинг JSON API
+
+Заполнить после получения подтверждённого реального примера ответа от владельца API. Не выводить контракт внешнего API из структуры таблиц.
