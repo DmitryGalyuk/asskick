@@ -59,7 +59,8 @@ final class CoralOrderRepository {
 
     func upsertOrder(
         _ order: CoralOrder,
-        items: [CoralOrderItem]
+        items: [CoralOrderItem],
+        notifyMissingContact: Bool = true
     ) throws -> CoralOrderUpsertResult {
         guard !order.orderId.isEmpty else { throw CoralOrderRepositoryError.invalidOrderID }
         guard Self.isValidMonth(order.periodMonth) else {
@@ -132,8 +133,64 @@ final class CoralOrderRepository {
             throw error
         }
 
-        reporter.report(result, periodMonth: order.periodMonth)
+        if notifyMissingContact {
+            reporter.report(result, periodMonth: order.periodMonth)
+        } else if case .skippedContactNotFound(let memberId) = result {
+            AppLog.warning(
+                "Coral order skipped: memberId=\(memberId), periodMonth=\(order.periodMonth)",
+                category: .sync
+            )
+        }
         return result
+    }
+
+    struct SyncTargets: Equatable {
+        let memberIDs: [Int]
+        let invalidClubIdCount: Int
+        let contactsChecked: Int
+    }
+
+    func syncTargets() throws -> SyncTargets {
+        do {
+            return try databaseManager.dbWriter.read { db in
+                let rows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT id, TRIM(cc_club_id) AS club_id
+                    FROM contacts
+                    WHERE cc_club_id IS NOT NULL AND TRIM(cc_club_id) != ''
+                    ORDER BY id
+                    """
+                )
+                var memberIDs: [Int] = []
+                var seen = Set<Int>()
+                var invalidClubIdCount = 0
+                for row in rows {
+                    let contactId: Int64 = row["id"]
+                    let clubID: String = row["club_id"]
+                    guard clubID.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil,
+                          let memberID = Int(clubID), memberID > 0 else {
+                        invalidClubIdCount += 1
+                        AppLog.warning(
+                            "Invalid Coral Club ID skipped: contactId=\(contactId)",
+                            category: .sync
+                        )
+                        continue
+                    }
+                    if seen.insert(memberID).inserted {
+                        memberIDs.append(memberID)
+                    }
+                }
+                return SyncTargets(
+                    memberIDs: memberIDs,
+                    invalidClubIdCount: invalidClubIdCount,
+                    contactsChecked: rows.count
+                )
+            }
+        } catch {
+            Self.logDatabaseError(error, operation: "syncTargets", context: "contactIdsOnly=true")
+            throw error
+        }
     }
 
     func observe(

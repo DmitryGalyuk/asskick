@@ -410,7 +410,7 @@ final class CoralSessionTests: XCTestCase {
                 return StubResponse(
                     status: 200,
                     headers: ["Content-Type": "text/html; charset=UTF-8"],
-                    body: Data(#"{"TYPE":"ERROR","ERROR_TYPE":"LOGIN"}"#.utf8)
+                    body: Data(#"{"TYPE":"ERROR","ERROR_TYPE":"ACCOUNT"}"#.utf8)
                 )
             }
             return StubResponse(status: 200, headers: [:], body: Data())

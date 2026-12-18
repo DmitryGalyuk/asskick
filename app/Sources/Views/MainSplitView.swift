@@ -4,6 +4,7 @@ import SwiftUI
 struct MainSplitView: View {
     @Bindable var store: CRMStore
     @State private var hudController = FloatingHudController.shared
+    @State private var coralSyncService: CoralOrdersSyncService
 
     @State private var isShowingNewContact = false
     @State private var isShowingNewEvent = false
@@ -14,6 +15,16 @@ struct MainSplitView: View {
     @State private var targetedEventId: Int64?
     @State private var dropBannerText: String?
     @State private var eventDateRefresh = Date()
+
+    init(store: CRMStore) {
+        self.store = store
+        _coralSyncService = State(
+            initialValue: CoralOrdersSyncService(
+                databaseManager: store.databaseManager,
+                errorNotifier: ErrorNotifierFactory.make()
+            )
+        )
+    }
 
     var body: some View {
         let _ = eventDateRefresh
@@ -54,6 +65,9 @@ struct MainSplitView: View {
             NewEventSheet(store: store, editingEvent: event)
         }
         .task {
+            coralSyncService.startScheduler()
+        }
+        .task {
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(for: .seconds(60))
@@ -77,6 +91,22 @@ struct MainSplitView: View {
                 } label: {
                     Label("Новый контакт", systemImage: "person.badge.plus")
                 }
+
+                Button {
+                    Task {
+                        await coralSyncService.synchronize(force: true)
+                    }
+                } label: {
+                    if coralSyncService.isSyncing {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .disabled(coralSyncService.isSyncing)
+                .help(coralSyncService.toolbarHelp)
+                .accessibilityLabel("Обновить закупки из Coral Club")
 
                 Menu {
                     Button("Создать мероприятие...") {

@@ -64,6 +64,20 @@ final class CoralOrderRepositoryTests: XCTestCase {
         XCTAssertEqual(notifier.notifications[0].deduplicationKey, "coral-order-contact-not-found-987654")
     }
 
+    func testSyncUpsertDoesNotNotifyWhenContactDisappears() throws {
+        let notifier = RecordingErrorNotifier()
+        let repository = CoralOrderRepository(databaseManager: dbManager, errorNotifier: notifier)
+
+        let result = try repository.upsertOrder(
+            order("removed-contact", memberId: 987654, month: "2026-06"),
+            items: [],
+            notifyMissingContact: false
+        )
+
+        XCTAssertEqual(result, .skippedContactNotFound(memberId: 987654))
+        XCTAssertTrue(notifier.notifications.isEmpty)
+    }
+
     func testTrimmedTextClubIDAndIdempotentUpsertRetainDuplicateItems() throws {
         _ = try insertContact(ccClubId: " 12345 ")
         let repository = CoralOrderRepository(databaseManager: dbManager)
@@ -91,6 +105,24 @@ final class CoralOrderRepositoryTests: XCTestCase {
         XCTAssertEqual(snapshot.summary.orderCount, 1)
         XCTAssertEqual(snapshot.monthlyBuckets.first?.products.first?.orderCount, 1)
         XCTAssertEqual(snapshot.monthlyBuckets.first?.products.first?.totalQuantity, 3)
+    }
+
+    func testSyncTargetsTrimValidateAndDeduplicateClubIDs() throws {
+        try insertContact(ccClubId: " 12345 ")
+        try insertContact(ccClubId: "12345")
+        try insertContact(ccClubId: nil)
+        try insertContact(ccClubId: "")
+        try insertContact(ccClubId: "   ")
+        try insertContact(ccClubId: "12x")
+        try insertContact(ccClubId: "0")
+        try insertContact(ccClubId: "9223372036854775808")
+        try insertContact(ccClubId: "00042")
+
+        let targets = try CoralOrderRepository(databaseManager: dbManager).syncTargets()
+
+        XCTAssertEqual(targets.memberIDs, [12345, 42])
+        XCTAssertEqual(targets.invalidClubIdCount, 3)
+        XCTAssertEqual(targets.contactsChecked, 6)
     }
 
     func testBothForeignKeysCascadeDeletes() throws {
@@ -201,7 +233,13 @@ final class CoralOrderRepositoryTests: XCTestCase {
         XCTAssertTrue(try repository.lastPurchaseDays(contactIds: []).isEmpty)
     }
 
+    @discardableResult
     private func insertContact(ccClubId: String) throws -> Int64 {
+        try insertContact(ccClubId: Optional(ccClubId))
+    }
+
+    @discardableResult
+    private func insertContact(ccClubId: String?) throws -> Int64 {
         try dbManager.dbWriter.write { db in
             try db.execute(
                 sql: "INSERT INTO contacts (full_name, cc_club_id, created_at, updated_at) VALUES (?, ?, 1, 1)",

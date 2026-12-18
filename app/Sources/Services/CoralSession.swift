@@ -237,14 +237,16 @@ public actor CoralSession {
         method: String = "GET",
         queryItems: [URLQueryItem] = [],
         body: Data? = nil,
-        headers: [String: String] = [:]
+        headers: [String: String] = [:],
+        acceptedStatusCodes: Set<Int> = []
     ) async throws -> (Data, HTTPURLResponse) {
         let result = try await performAuthorizedRequest(
             path: path,
             method: method,
             queryItems: queryItems,
             body: body,
-            headers: headers
+            headers: headers,
+            acceptedStatusCodes: acceptedStatusCodes
         )
         return (result.data, result.response)
     }
@@ -301,7 +303,8 @@ public actor CoralSession {
         method: String,
         queryItems: [URLQueryItem],
         body: Data?,
-        headers: [String: String]
+        headers: [String: String],
+        acceptedStatusCodes: Set<Int> = []
     ) async throws -> AuthorizedResponse {
         var token = try await ensureToken().accessToken
         for attempt in 0...1 {
@@ -322,7 +325,8 @@ public actor CoralSession {
                 token = try await refreshToken(failingToken: token).accessToken
                 continue
             }
-            guard (200..<300).contains(response.statusCode) else {
+            guard (200..<300).contains(response.statusCode)
+                    || acceptedStatusCodes.contains(response.statusCode) else {
                 throw CoralError.httpError(statusCode: response.statusCode)
             }
 
@@ -421,8 +425,7 @@ public actor CoralSession {
             }
             loginObject = nil
         }
-        if loginObject?["TYPE"] as? String == "ERROR",
-           loginObject?["ERROR_TYPE"] as? String == "LOGIN" {
+        if loginObject?["TYPE"] as? String == "ERROR" {
             throw CoralError.invalidCredentials
         }
         try requireSuccess(loginResponse)
