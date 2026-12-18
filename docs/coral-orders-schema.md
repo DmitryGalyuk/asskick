@@ -88,4 +88,23 @@ VALUES (
 
 ## Маппинг JSON API
 
-Заполнить после получения подтверждённого реального примера ответа от владельца API. Не выводить контракт внешнего API из структуры таблиц.
+Эндпоинт: `GET /restApi/proxyCC4/personal-new/structure/up/profile/order/cid/{memberId}?language=pl&memberId={memberId}&month=YYYY-MM`
+(перед парсингом JSON срезать возможные ведущие `<script>...</script>` блоки).
+
+| JSON-поле | Тип в JSON | Колонка SQLite | Преобразование |
+| --- | --- | --- | --- |
+| `data[].orderId` | `number` | `coral_orders.order_id` (`TEXT`) | Привести к строке (`str(orderId)`) |
+| `data[].month` | `string` (`YYYY-MM`) | `coral_orders.period_month` (`TEXT`) | Как есть; fallback — запрошенный `month` |
+| `data[].operatingDay` | `string` (`YYYY-MM-DD`) | `coral_orders.operating_day` (`TEXT`, nullable) | Пустую строку/`null` писать как `NULL` |
+| `data[].amount` | `number` | `coral_orders.amount` (`REAL`) | `float`, fallback `0` |
+| `data[].currency` | `string` | `coral_orders.currency` (`TEXT`) | Как есть, fallback `""` |
+| `data[].points` | `number` | `coral_orders.points` (`REAL`) | `float`, fallback `0` |
+| `data[].type` | `string` (напр. `"SIMPLE"`) | — | Игнорируется |
+| `data[].country` | `string` (напр. `"PL"`) | — | Игнорируется |
+| `data[].items[].code` | `number` / `null` | `coral_order_items.product_code` (`TEXT`, nullable) | Привести к строке; `null`/пусто → `NULL` |
+| `data[].items[].name` | `string` | `coral_order_items.product_name` (`TEXT`) | Как есть (UTF-8) |
+| `data[].items[].quantity` | `number` / `null` | `coral_order_items.quantity` (`REAL`, nullable) | `float` или `NULL` |
+| `data[].items[].amount` | `number` / `null` | `coral_order_items.amount` (`REAL`, nullable) | `float` или `NULL` (`0` сохранять как `0.0`) |
+| `data[].items[].points` | `number` / `null` | `coral_order_items.points` (`REAL`, nullable) | `float` или `NULL` (`0` сохранять как `0.0`) |
+
+Примечание: в `items` встречаются позиции с `points: 0` и `amount: 0` (например, информационные брошюры) — они сохраняются как обычные позиции заказа.
