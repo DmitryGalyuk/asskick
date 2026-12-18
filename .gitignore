@@ -15,3 +15,6 @@ __pycache__/
 *.db-wal
 *.db-shm
 *.ics
+
+prep_*.json
+*.har

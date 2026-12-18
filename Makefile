@@ -6,12 +6,13 @@ LOG_SUBSYSTEM ?= com.galyuk.asskick.app
 ARGS ?= --last 30m
 ASSETS  := app/Sources/Assets.xcassets
 ICONSET := $(ASSETS)/AppIcon.appiconset
-
-
+CERT_NAME  ?= AssKick Local Code Signing
+KEYCHAIN   ?= $(HOME)/Library/Keychains/login.keychain-db
+APP_BUNDLE ?= app/.build/DerivedData/Build/Products/Debug/AssKick.app
 
 .DEFAULT_GOAL := help
 
-.PHONY: help gen build release test run open clean icons logs logs-stream
+.PHONY: help gen build release test run open clean icons logs logs-stream cert sign verify-sign
 
 help:
 	@echo "Доступные таргеты:"
@@ -35,6 +36,7 @@ build: gen
 		-configuration Debug \
 		-destination '$(DESTINATION)' \
 		-derivedDataPath $(DERIVED_DATA)
+	$(MAKE) sign
 
 release: gen
 	cd $(APP_DIR) && xcodebuild build \
@@ -42,7 +44,8 @@ release: gen
 		-configuration Release \
 		-destination '$(DESTINATION)' \
 		-derivedDataPath $(DERIVED_DATA)
-
+	$(MAKE) sign
+	
 test: gen
 	cd $(APP_DIR) && xcodebuild test \
 		-scheme $(SCHEME) \
@@ -93,3 +96,46 @@ icons:
 		done; \
 		printf '  ],\n  "info": {"author": "xcode", "version": 1}\n}\n'; \
 	} > "$(ICONSET)/Contents.json"
+
+
+cert:
+	@if security find-certificate -c "$(CERT_NAME)" "$(KEYCHAIN)" >/dev/null 2>&1; then \
+		echo "Certificate already exists in $(KEYCHAIN): $(CERT_NAME)"; \
+		security find-identity -v -p codesigning "$(KEYCHAIN)" | grep -F '"$(CERT_NAME)"' || \
+			echo "Found in keychain, but not trusted for code signing. Check Keychain Access -> Trust."; \
+		exit 0; \
+	fi; \
+	set -eu; \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	pass=$$(/usr/bin/openssl rand -hex 16); \
+	printf '%s\n' \
+		'[req]' \
+		'distinguished_name = dn' \
+		'x509_extensions = v3_codesign' \
+		'prompt = no' \
+		'[dn]' \
+		'CN = $(CERT_NAME)' \
+		'[v3_codesign]' \
+		'basicConstraints = critical,CA:false' \
+		'keyUsage = critical,digitalSignature' \
+		'extendedKeyUsage = critical,codeSigning' \
+		> "$$tmp/openssl.cnf"; \
+	/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 \
+		-keyout "$$tmp/key.pem" -out "$$tmp/cert.pem" \
+		-config "$$tmp/openssl.cnf"; \
+	/usr/bin/openssl pkcs12 -export \
+		-inkey "$$tmp/key.pem" -in "$$tmp/cert.pem" \
+		-out "$$tmp/cert.p12" -passout "pass:$$pass"; \
+	security import "$$tmp/cert.p12" -k "$(KEYCHAIN)" -P "$$pass" \
+		-T /usr/bin/codesign -T /usr/bin/security; \
+	security add-trusted-cert -r trustRoot -p codeSign -k "$(KEYCHAIN)" "$$tmp/cert.pem"; \
+	security find-identity -v -p codesigning "$(KEYCHAIN)" | grep -F '"$(CERT_NAME)"'
+
+sign:
+	@test -d "$(APP_BUNDLE)" || { echo "Missing bundle: $(APP_BUNDLE)"; exit 1; }
+	codesign --force --deep --sign "$(CERT_NAME)" "$(APP_BUNDLE)"
+	codesign --verify --deep --strict --verbose=2 "$(APP_BUNDLE)"
+
+verify-sign:
+	codesign -dv --verbose=4 "$(APP_BUNDLE)" 2>&1 | grep -E 'Identifier=|Authority=|Signature=|CDHash='
