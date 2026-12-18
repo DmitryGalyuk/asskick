@@ -12,7 +12,7 @@ APP_BUNDLE ?= app/.build/DerivedData/Build/Products/Debug/AssKick.app
 
 .DEFAULT_GOAL := help
 
-.PHONY: help gen build release test run open clean icons logs logs-stream cert sign verify-sign
+.PHONY: help gen build release test run open clean icons logs logs-stream creds-set creds-status cert sign verify-sign
 
 help:
 	@echo "Доступные таргеты:"
@@ -26,6 +26,8 @@ help:
 	@echo "  make icons    — сгенерировать иконки для приложения"
 	@echo "  make logs     — показать логи (например: ARGS=\"--last 5m\" CAT=AppLog)"
 	@echo "  make logs-stream — следить за логами в реальном времени (опционально CAT=AppLog)"
+	@echo "  make creds-set — интерактивно добавить или обновить учётные данные Coral Club"
+	@echo "  make creds-status — проверить наличие учётных данных Coral Club"
 
 gen:
 	cd $(APP_DIR) && xcodegen generate
@@ -76,6 +78,21 @@ logs:
 
 logs-stream:
 	@log stream --style compact --level info --predicate 'subsystem == "$(LOG_SUBSYSTEM)"$(if $(CAT), AND category == "$(CAT)")'
+
+# SecKeychainOpen is deprecated; keep warning suppression scoped to this helper.
+creds-set:
+	@swift -Xfrontend -suppress-warnings scripts/set_coral_credentials.swift "$(KEYCHAIN)"
+
+creds-status:
+	@printf 'Keychain: %s\n' "$(KEYCHAIN)"
+	@if security find-generic-password \
+		-a "coral-club" \
+		-s "com.galyuk.asskick.coral.credentials" \
+		"$(KEYCHAIN)" >/dev/null 2>&1; then \
+		printf 'Coral credentials: OK\n'; \
+	else \
+		printf 'Coral credentials: MISSING\n'; \
+	fi
 
 
 icons:
