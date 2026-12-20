@@ -27,18 +27,25 @@ final class CRMStore {
     let deduplicationService: DeduplicationService
     let inspectorStore: InspectorStore
 
-    var sidebarSelection: SidebarSelection = .allContacts
+    var sidebarSelection: SidebarSelection = .allContacts {
+        didSet {
+            guard sidebarSelection != oldValue else { return }
+            flushPendingListRefreshIfNeeded()
+        }
+    }
     var sortOption: ContactSortOption {
         didSet {
             guard sortOption != oldValue else { return }
             sortAscending = sortOption.defaultAscending
             UserDefaults.standard.set(sortOption.rawValue, forKey: Self.sortOptionDefaultsKey)
+            flushPendingListRefreshIfNeeded()
         }
     }
     var sortAscending: Bool {
         didSet {
             guard sortAscending != oldValue else { return }
             UserDefaults.standard.set(sortAscending, forKey: Self.sortAscendingDefaultsKey)
+            flushPendingListRefreshIfNeeded()
         }
     }
 
@@ -56,6 +63,7 @@ final class CRMStore {
     private(set) var smartListErrorsById: [Int64: String] = [:]
     var lastErrorMessage: String?
 
+    @ObservationIgnored private(set) var hasPendingListRefresh = false
     @ObservationIgnored private var mainCancellable: AnyDatabaseCancellable?
 
     init(databaseManager: DatabaseManager = .shared) {
@@ -276,9 +284,14 @@ final class CRMStore {
 
     func updateContact(_ contact: Contact) {
         do {
+            let isNewContact = contact.id == nil
             let saved = try databaseManager.saveContact(contact)
             if let contactId = saved.id {
-                refreshContactListItem(contactId: contactId)
+                if isNewContact {
+                    refreshContactListItem(contactId: contactId)
+                } else {
+                    handleContactListMutation(for: contactId)
+                }
             }
             inspectorStore.updateContact(saved)
         } catch {
@@ -289,7 +302,7 @@ final class CRMStore {
     func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
         do {
             _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId)
-            refreshContactListItem(contactId: contactId)
+            handleContactListMutation(for: contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -303,7 +316,7 @@ final class CRMStore {
                 _ = try ContactPhone.deleteOne(db, key: phoneId)
                 try databaseManager.reindexContact(contactId: phone.contactId, in: db)
             }
-            refreshContactListItem(contactId: phone.contactId)
+            handleContactListMutation(for: phone.contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -329,8 +342,10 @@ final class CRMStore {
             isMeaningfulTouch: isMeaningfulTouch
         )
         do {
-            _ = try databaseManager.recordInteraction(interaction)
-            refreshContactListItem(contactId: contactId)
+            let result = try databaseManager.recordInteraction(interaction)
+            if result.inserted {
+                handleContactListMutation(for: contactId)
+            }
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -352,7 +367,7 @@ final class CRMStore {
                 )
                 try reminder.insert(db)
             }
-            refreshContactListItem(contactId: contactId)
+            handleContactListMutation(for: contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -366,7 +381,7 @@ final class CRMStore {
                 updated.isDone.toggle()
                 try updated.update(db)
             }
-            refreshContactListItem(contactId: reminder.contactId)
+            handleContactListMutation(for: reminder.contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -379,7 +394,7 @@ final class CRMStore {
             try databaseManager.dbWriter.write { db in
                 _ = try Reminder.deleteOne(db, key: id)
             }
-            refreshContactListItem(contactId: reminder.contactId)
+            handleContactListMutation(for: reminder.contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -688,9 +703,19 @@ final class CRMStore {
                 try databaseManager.fetchContactListItems(in: db)
             }
             contactListRevision &+= 1
+            hasPendingListRefresh = false
         } catch {
             lastErrorMessage = error.localizedDescription
         }
+    }
+
+    func flushPendingListRefreshIfNeeded() {
+        guard hasPendingListRefresh else { return }
+        refreshAllContacts()
+    }
+
+    func contactListQueryDidChange() {
+        flushPendingListRefreshIfNeeded()
     }
 
     func refreshContactListItem(contactId: Int64) {
@@ -711,6 +736,14 @@ final class CRMStore {
             contactListRevision &+= 1
         } catch {
             lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func handleContactListMutation(for contactId: Int64) {
+        if selectedContactId == contactId {
+            hasPendingListRefresh = true
+        } else {
+            refreshContactListItem(contactId: contactId)
         }
     }
 
@@ -784,7 +817,7 @@ final class CRMStore {
                 let timestamp = Self.hudDateTimestamp(draft.date)
                 maxTimestamp = max(maxTimestamp, timestamp)
                 let externalHash = "hud-\(id)-\(timestamp)-\(draft.summary.hashValue)"
-                var interaction = Interaction(
+                let interaction = Interaction(
                     contactId: id,
                     source: source,
                     type: draft.type.rawValue,
@@ -810,7 +843,11 @@ final class CRMStore {
             return id
         }
 
-        refreshContactListItem(contactId: savedContactId)
+        if contactId != nil {
+            handleContactListMutation(for: savedContactId)
+        } else {
+            refreshContactListItem(contactId: savedContactId)
+        }
         if selectedContactId == savedContactId {
             inspectorStore.reloadSelectedContact()
         }

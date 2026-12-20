@@ -123,6 +123,18 @@ struct ContactsTableView: View {
         .task(id: contactFilterRequest) {
             await updateFilteredContacts()
         }
+        .onChange(of: contactFilterRequest) { oldRequest, newRequest in
+            guard oldRequest.sidebarSelection != newRequest.sidebarSelection ||
+                    oldRequest.searchText != newRequest.searchText ||
+                    oldRequest.locationFilter != newRequest.locationFilter ||
+                    oldRequest.relationshipFilter != newRequest.relationshipFilter ||
+                    oldRequest.stageFilter != newRequest.stageFilter ||
+                    oldRequest.interestFilter != newRequest.interestFilter ||
+                    oldRequest.hideDoNotDisturb != newRequest.hideDoNotDisturb else {
+                return
+            }
+            store.contactListQueryDidChange()
+        }
     }
 
     private var filterHeader: some View {
@@ -356,7 +368,7 @@ struct ContactsTableView: View {
         } catch {
             return
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, request == contactFilterRequest else { return }
 
         let filteringTask = Task.detached(priority: .userInitiated) {
             ContactListFiltering.filter(contacts, request: request)

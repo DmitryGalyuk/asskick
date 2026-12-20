@@ -183,6 +183,278 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(matchedIDs, [contactId])
     }
 
+    @MainActor
+    func testAddingInteractionToSelectedContactDefersListRefreshAndReloadsInspector() async throws {
+        let contact = try makeStoreContact("Selected Contact")
+        let contactId = try XCTUnwrap(contact.id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(contactId)
+        let contactsBefore = store.allContacts
+        let revisionBefore = store.contactListRevision
+
+        store.addInteraction(
+            contactId: contactId,
+            type: .note,
+            content: "Immediate inspector update",
+            isMeaningfulTouch: true
+        )
+
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+        let interactionCount = try await dbManager.dbWriter.read { db in try Interaction.fetchCount(db) }
+        XCTAssertEqual(interactionCount, 1)
+
+        for _ in 0..<100 where store.inspectorStore.interactions.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(store.inspectorStore.interactions.count, 1)
+    }
+
+    @MainActor
+    func testQuickCaptureDefersSelectedInteractionAndRefreshesOtherContactChanges() async throws {
+        let contact = try makeStoreContact("Capture Contact")
+        let contactId = try XCTUnwrap(contact.id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(contactId)
+        let contactsBefore = store.allContacts
+        let revisionBefore = store.contactListRevision
+
+        try store.saveQuickCapture(
+            contactId: contactId,
+            newName: nil,
+            handles: HudHandles(),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [HudInteractionDraft(date: "2026-12-20", type: .messageIn, summary: "Captured interaction")],
+            source: "manual"
+        )
+
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+        let interactionCount = try await dbManager.dbWriter.read { db in try Interaction.fetchCount(db) }
+        XCTAssertEqual(interactionCount, 1)
+        for _ in 0..<100 where store.inspectorStore.interactions.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(store.inspectorStore.interactions.count, 1)
+
+        store.contactListQueryDidChange()
+        let contactsBeforeFieldUpdate = store.allContacts
+        let revisionBeforeFieldUpdate = store.contactListRevision
+        try store.saveQuickCapture(
+            contactId: contactId,
+            newName: nil,
+            handles: HudHandles(linkedin: nil, instagram: nil, telegram: "new_handle", phone: nil),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [],
+            source: "manual"
+        )
+        XCTAssertEqual(store.allContacts, contactsBeforeFieldUpdate)
+        XCTAssertEqual(store.contactListRevision, revisionBeforeFieldUpdate)
+        XCTAssertTrue(store.hasPendingListRefresh)
+        for _ in 0..<100 where store.inspectorStore.contact?.tgUsername != "new_handle" {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(store.inspectorStore.contact?.tgUsername, "new_handle")
+
+        store.contactListQueryDidChange()
+        XCTAssertFalse(store.hasPendingListRefresh)
+        XCTAssertTrue(try XCTUnwrap(store.contactListItem(id: contactId)).searchBlob.contains("new_handle"))
+    }
+
+    @MainActor
+    func testSelectedContactFieldPhoneAndReminderEditsDeferListRefresh() async throws {
+        var contact = try makeStoreContact("Edited Contact")
+        let contactId = try XCTUnwrap(contact.id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(contactId)
+        let contactsBefore = store.allContacts
+        let revisionBefore = store.contactListRevision
+
+        contact.relationshipLevel = .goodContact
+        contact.stage = .warming
+        contact.dossierSummary = "Updated dossier"
+        store.updateContact(contact)
+        store.addPhone("+1 415 555 0136", to: contactId)
+        store.addReminder(
+            contactId: contactId,
+            title: "Follow up",
+            dueAt: Date(timeIntervalSinceNow: 3_600)
+        )
+
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+
+        for _ in 0..<100 {
+            if store.inspectorStore.contact?.relationshipLevel == .goodContact,
+               store.inspectorStore.contact?.stage == .warming,
+               store.inspectorStore.phones.count == 1,
+               store.inspectorStore.reminders.count == 1 {
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(store.inspectorStore.contact?.relationshipLevel, .goodContact)
+        XCTAssertEqual(store.inspectorStore.contact?.stage, .warming)
+        XCTAssertEqual(store.inspectorStore.contact?.dossierSummary, "Updated dossier")
+        XCTAssertEqual(store.inspectorStore.phones.count, 1)
+        XCTAssertEqual(store.inspectorStore.reminders.count, 1)
+
+        let (savedContact, phoneCount, reminderCount) = try await dbManager.dbWriter.read { db in
+            (
+                try Contact.fetchOne(db, key: contactId),
+                try ContactPhone.fetchCount(db),
+                try Reminder.fetchCount(db)
+            )
+        }
+        XCTAssertEqual(savedContact?.relationshipLevel, .goodContact)
+        XCTAssertEqual(savedContact?.stage, .warming)
+        XCTAssertEqual(savedContact?.dossierSummary, "Updated dossier")
+        XCTAssertEqual(phoneCount, 1)
+        XCTAssertEqual(reminderCount, 1)
+
+        let phone = try XCTUnwrap(store.inspectorStore.phones.first)
+        store.deletePhone(phone)
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+        for _ in 0..<100 where !store.inspectorStore.phones.isEmpty ||
+                store.inspectorStore.reminders.count != 1 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(store.inspectorStore.phones.isEmpty)
+
+        let reminder = try XCTUnwrap(store.inspectorStore.reminders.first)
+        store.toggleReminderDone(reminder)
+        for _ in 0..<100 where store.inspectorStore.reminders.first?.isDone != true {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(store.inspectorStore.reminders.first?.isDone, true)
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+
+        if let updatedReminder = store.inspectorStore.reminders.first {
+            store.deleteReminder(updatedReminder)
+        }
+        for _ in 0..<100 where !store.inspectorStore.reminders.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(store.inspectorStore.reminders.isEmpty)
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+    }
+
+    func testEditingNonselectedContactRefreshesListImmediately() throws {
+        _ = try makeStoreContact("Selected Contact")
+        var otherContact = try makeStoreContact("Other Contact")
+        let otherContactId = try XCTUnwrap(otherContact.id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(try XCTUnwrap(store.allContacts.first(where: { $0.displayName == "Selected Contact" })?.id))
+        let revisionBefore = store.contactListRevision
+
+        otherContact.fullName = "Renamed Other Contact"
+        store.updateContact(otherContact)
+
+        XCTAssertEqual(store.contactListRevision, revisionBefore + 1)
+        XCTAssertEqual(store.contactListItem(id: otherContactId)?.displayName, "Renamed Other Contact")
+        XCTAssertFalse(store.hasPendingListRefresh)
+    }
+
+    func testQuickCaptureRefreshesNewContactImmediately() throws {
+        let store = CRMStore(databaseManager: dbManager)
+
+        try store.saveQuickCapture(
+            contactId: nil,
+            newName: "Created Contact",
+            handles: HudHandles(),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [],
+            source: "manual"
+        )
+
+        XCTAssertEqual(store.allContacts.map(\.displayName), ["Created Contact"])
+        XCTAssertFalse(store.hasPendingListRefresh)
+    }
+
+    func testContactSelectionDoesNotChangeListOrPendingRefresh() throws {
+        let firstContactId = try XCTUnwrap(try makeStoreContact("First Contact").id)
+        let secondContactId = try XCTUnwrap(try makeStoreContact("Second Contact").id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(firstContactId)
+        store.addInteraction(
+            contactId: firstContactId,
+            type: .note,
+            content: "Pending list refresh",
+            isMeaningfulTouch: true
+        )
+        let contactsBefore = store.allContacts
+        let revisionBefore = store.contactListRevision
+
+        store.selectContact(secondContactId)
+        store.selectContact(nil)
+
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+    }
+
+    func testPendingListRefreshFlushesOnlyOnQueryOrExplicitRefresh() throws {
+        let contactId = try XCTUnwrap(try makeStoreContact("Refresh Contact").id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(contactId)
+
+        func queueListRefresh(_ content: String) {
+            store.addInteraction(
+                contactId: contactId,
+                type: .note,
+                content: content,
+                isMeaningfulTouch: true
+            )
+            XCTAssertTrue(store.hasPendingListRefresh)
+        }
+
+        var revision = store.contactListRevision
+        queueListRefresh("Sidebar refresh")
+        store.sidebarSelection = .warmProduct
+        XCTAssertFalse(store.hasPendingListRefresh)
+        XCTAssertGreaterThan(store.contactListRevision, revision)
+
+        revision = store.contactListRevision
+        store.sidebarSelection = .allContacts
+        XCTAssertEqual(store.contactListRevision, revision)
+
+        store.sortOption = store.sortOption == .name ? .createdAt : .name
+        XCTAssertEqual(store.contactListRevision, revision)
+        store.sortAscending.toggle()
+        XCTAssertEqual(store.contactListRevision, revision)
+
+        queueListRefresh("Sort refresh")
+        store.sortOption = store.sortOption == .name ? .createdAt : .name
+        XCTAssertFalse(store.hasPendingListRefresh)
+
+        queueListRefresh("Ascending refresh")
+        store.sortAscending.toggle()
+        XCTAssertFalse(store.hasPendingListRefresh)
+
+        queueListRefresh("Filter refresh")
+        store.contactListQueryDidChange()
+        XCTAssertFalse(store.hasPendingListRefresh)
+        revision = store.contactListRevision
+        store.contactListQueryDidChange()
+        XCTAssertEqual(store.contactListRevision, revision)
+
+        queueListRefresh("Explicit refresh")
+        store.refreshAllContacts()
+        XCTAssertFalse(store.hasPendingListRefresh)
+    }
+
     // 5. Upcoming birthdays across New Year boundary (December -> January)
     func testUpcomingBirthdaysAcrossYearBoundary() throws {
         var calendar = Calendar(identifier: .gregorian)
@@ -709,5 +981,9 @@ final class AssKickCoreTests: XCTestCase {
             XCTAssertEqual(try Interaction.fetchCount(db), 1)
             XCTAssertEqual(try String.fetchOne(db, sql: "SELECT content FROM interactions"), "Сохранённое касание")
         }
+    }
+
+    private func makeStoreContact(_ name: String) throws -> Contact {
+        try dbManager.saveContact(Contact(fullName: name))
     }
 }
