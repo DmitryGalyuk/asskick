@@ -10,12 +10,14 @@ struct ContactsTableView: View {
     @State private var searchText: String = ""
     @State private var filteredContacts: [ContactListItem]?
     @State private var displayedContactCount = 0
-    @State private var locationFilter: String = ""
-    @State private var relationshipFilter: RelationshipLevel? = nil
-    @State private var stageFilter: ContactStage? = nil
-    @State private var interestFilter: InterestQuickFilter = .all
+    @State private var locationFilter: FilterSelection<String> = .all
+    @State private var relationshipFilter: FilterSelection<RelationshipLevel> = .all
+    @State private var stageFilter: FilterSelection<ContactStage> = .all
+    @State private var interestFilter: FilterSelection<InterestQuickFilter> = .all
     @State private var hideDoNotDisturb: Bool = false
     @State private var saveAsSmartListDraft: SmartListDraftPayload? = nil
+    @State private var openFilterPopover: ContactFilterKind?
+    @State private var filterOrderWhilePopoverOpen: [ContactFilterKind]?
 
     @State private var eventTab: EventDetailTab = .participants
     @State private var matchEventLocationOnly: Bool = true
@@ -175,22 +177,17 @@ struct ContactsTableView: View {
                             sidebarSelection: store.sidebarSelection,
                             baseSmartListSQL: baseSQL,
                             searchText: searchText,
-                            locationFilter: locationFilter,
-                            relationshipFilter: relationshipFilter,
-                            stageFilter: stageFilter,
-                            interestFilter: interestFilter,
-                            hideDoNotDisturb: hideDoNotDisturb
+                            hideDoNotDisturb: hideDoNotDisturb,
+                            locationSelection: locationFilter,
+                            relationshipSelection: relationshipFilter,
+                            stageSelection: stageFilter,
+                            interestSelection: interestFilter
                         )
                         saveAsSmartListDraft = SmartListDraftPayload(sql: sql)
                     } label: {
                         Label("Сохранить как список", systemImage: "folder.badge.plus")
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button("Сброс") {
-                        resetFilters()
-                    }
                     .controlSize(.small)
                 }
             }
@@ -219,56 +216,23 @@ struct ContactsTableView: View {
                 .help(store.sortAscending ? "По возрастанию" : "По убыванию")
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Menu {
-                        Button("Все локации") { locationFilter = "" }
-                        if !availableLocations.isEmpty {
-                            Divider()
-                            ForEach(availableLocations, id: \.self) { loc in
-                                Button(loc) { locationFilter = loc }
-                            }
-                        }
-                    } label: {
-                        Label(locationFilter.isEmpty ? "Страна / Город" : locationFilter, systemImage: "mappin.and.ellipse")
-                            .font(.caption)
-                    }
-                    .menuStyle(.borderedButton)
-                    .controlSize(.small)
-
-                    Picker("Глубина", selection: $relationshipFilter) {
-                        Text("Отношения: Все").tag(RelationshipLevel?.none)
-                        ForEach(RelationshipLevel.allCases, id: \.self) { level in
-                            Text(level.localizedTitle).tag(RelationshipLevel?.some(level))
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(orderedFilterKinds, id: \.self) { kind in
+                            filterControl(for: kind)
                         }
                     }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: 155)
-
-                    Picker("Этап", selection: $stageFilter) {
-                        Text("Этап: Все").tag(ContactStage?.none)
-                        ForEach(ContactStage.allCases, id: \.self) { stage in
-                            Text(stage.localizedTitle).tag(ContactStage?.some(stage))
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: 145)
-
-                    Picker("Интерес", selection: $interestFilter) {
-                        ForEach(InterestQuickFilter.allCases, id: \.self) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: 150)
-
-                    Toggle("Скрыть сложные контакты", isOn: $hideDoNotDisturb)
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
                 }
+                .frame(maxWidth: .infinity)
+
+                Button("Сбросить все") {
+                    resetFilters()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(!hasActiveFilters)
+                .help("Сбросить поиск и все фильтры")
             }
         }
         .padding(10)
@@ -400,25 +364,201 @@ struct ContactsTableView: View {
         }
     }
 
-    private var availableLocations: [String] {
-        let set = Set(store.allContacts.compactMap { formattedLocation(country: $0.countryCode, city: $0.city) })
-        return set.sorted()
+    private var locationFilterOptions: [FilterOption<String>] {
+        var counts: [String: Int] = [:]
+        var blankCount = 0
+        for contact in store.allContacts {
+            if let location = formattedLocation(country: contact.countryCode, city: contact.city) {
+                counts[location, default: 0] += 1
+            } else {
+                blankCount += 1
+            }
+        }
+        if case .subset(let selected) = locationFilter {
+            for value in selected {
+                if case .value(let location) = value, counts[location] == nil {
+                    counts[location] = 0
+                }
+            }
+        }
+        return [FilterOption(value: .blank, title: "(Пусто)", count: blankCount)] +
+            counts.keys.sorted().map { location in
+                FilterOption(value: .value(location), title: location, count: counts[location, default: 0])
+            }
+    }
+
+    private var relationshipFilterOptions: [FilterOption<RelationshipLevel>] {
+        let counts = Dictionary(grouping: store.allContacts, by: \.relationshipLevel).mapValues(\.count)
+        return [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+            RelationshipLevel.allCases.map { level in
+                FilterOption(value: .value(level), title: level.localizedTitle, count: counts[level, default: 0])
+            }
+    }
+
+    private var stageFilterOptions: [FilterOption<ContactStage>] {
+        let counts = Dictionary(grouping: store.allContacts, by: \.stage).mapValues(\.count)
+        return [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+            ContactStage.allCases.map { stage in
+                FilterOption(value: .value(stage), title: stage.localizedTitle, count: counts[stage, default: 0])
+            }
+    }
+
+    private var interestFilterOptions: [FilterOption<InterestQuickFilter>] {
+        let contacts = store.allContacts
+        let blankCount = contacts.filter {
+            $0.interestProduct == .none && $0.interestBusiness == .none
+        }.count
+        return [FilterOption(value: .blank, title: "(Пусто)", count: blankCount)] +
+            InterestQuickFilter.allCases
+                .filter { $0 != .all }
+                .map { filter in
+                    FilterOption(
+                        value: .value(filter),
+                        title: filter.title,
+                        count: contacts.filter { interestFilterMatches(filter, contact: $0) }.count
+                    )
+                }
+    }
+
+    private var orderedFilterKinds: [ContactFilterKind] {
+        if let filterOrderWhilePopoverOpen {
+            return filterOrderWhilePopoverOpen
+        }
+        return ContactFilterKind.allCases.sorted { lhs, rhs in
+            let lhsIsActive = isFilterActive(lhs)
+            let rhsIsActive = isFilterActive(rhs)
+            return lhsIsActive == rhsIsActive ? lhs.rawValue < rhs.rawValue : lhsIsActive
+        }
+    }
+
+    @ViewBuilder
+    private func filterControl(for kind: ContactFilterKind) -> some View {
+        switch kind {
+        case .location:
+            QuickFilterChip(
+                title: "Город",
+                label: selectionLabel(locationFilter, title: "Город", options: locationFilterOptions),
+                selection: $locationFilter,
+                options: locationFilterOptions,
+                isActive: locationFilter != .all,
+                isPopoverPresented: popoverBinding(for: .location)
+            )
+        case .relationship:
+            QuickFilterChip(
+                title: "Глубина отношений",
+                label: selectionLabel(relationshipFilter, title: "Глубина", options: relationshipFilterOptions),
+                selection: $relationshipFilter,
+                options: relationshipFilterOptions,
+                isActive: relationshipFilter != .all,
+                isPopoverPresented: popoverBinding(for: .relationship)
+            )
+        case .stage:
+            QuickFilterChip(
+                title: "Этап",
+                label: selectionLabel(stageFilter, title: "Этап", options: stageFilterOptions),
+                selection: $stageFilter,
+                options: stageFilterOptions,
+                isActive: stageFilter != .all,
+                isPopoverPresented: popoverBinding(for: .stage)
+            )
+        case .interest:
+            QuickFilterChip(
+                title: "Интерес",
+                label: selectionLabel(interestFilter, title: "Интерес", options: interestFilterOptions),
+                selection: $interestFilter,
+                options: interestFilterOptions,
+                isActive: interestFilter != .all,
+                isPopoverPresented: popoverBinding(for: .interest)
+            )
+        case .doNotDisturb:
+            Toggle("Скрыть сложные", isOn: $hideDoNotDisturb)
+                .toggleStyle(.checkbox)
+                .font(.caption.weight(hideDoNotDisturb ? .semibold : .regular))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(
+                    hideDoNotDisturb ? Color.accentColor.opacity(0.12) : Color.clear,
+                    in: Capsule()
+                )
+                .overlay {
+                    Capsule()
+                        .stroke(
+                            hideDoNotDisturb ? Color.accentColor : Color.secondary.opacity(0.25),
+                            lineWidth: 1
+                        )
+                }
+        }
+    }
+
+    private func selectionLabel<Value: Hashable & Sendable>(
+        _ selection: FilterSelection<Value>,
+        title: String,
+        options: [FilterOption<Value>]
+    ) -> String {
+        switch selection {
+        case .all:
+            return title
+        case .subset(let selected):
+            guard !selected.isEmpty else { return "\(title) (0)" }
+            guard selected.count == 1, let value = selected.first else {
+                return "\(title) (\(selected.count))"
+            }
+            let selectedTitle = options.first(where: { $0.value == value })?.title ?? "(Пусто)"
+            return "\(title): \(selectedTitle)"
+        }
+    }
+
+    private func popoverBinding(for kind: ContactFilterKind) -> Binding<Bool> {
+        Binding(
+            get: { openFilterPopover == kind },
+            set: { isPresented in
+                if isPresented {
+                    if filterOrderWhilePopoverOpen == nil {
+                        filterOrderWhilePopoverOpen = orderedFilterKinds
+                    }
+                    openFilterPopover = kind
+                } else if openFilterPopover == kind {
+                    openFilterPopover = nil
+                    filterOrderWhilePopoverOpen = nil
+                }
+            }
+        )
+    }
+
+    private func isFilterActive(_ kind: ContactFilterKind) -> Bool {
+        switch kind {
+        case .location: return locationFilter != .all
+        case .relationship: return relationshipFilter != .all
+        case .stage: return stageFilter != .all
+        case .interest: return interestFilter != .all
+        case .doNotDisturb: return hideDoNotDisturb
+        }
+    }
+
+    private func interestFilterMatches(_ filter: InterestQuickFilter, contact: ContactListItem) -> Bool {
+        switch filter {
+        case .all: return true
+        case .productYes: return contact.interestProduct == .yes
+        case .businessYes: return contact.interestBusiness == .yes
+        case .eitherYes:
+            return contact.interestProduct == .yes || contact.interestBusiness == .yes
+        }
     }
 
     private var hasActiveFilters: Bool {
         !searchText.isEmpty ||
-        !locationFilter.isEmpty ||
-        relationshipFilter != nil ||
-        stageFilter != nil ||
+        locationFilter != .all ||
+        relationshipFilter != .all ||
+        stageFilter != .all ||
         interestFilter != .all ||
         hideDoNotDisturb
     }
 
     private func resetFilters() {
         searchText = ""
-        locationFilter = ""
-        relationshipFilter = nil
-        stageFilter = nil
+        locationFilter = .all
+        relationshipFilter = .all
+        stageFilter = .all
         interestFilter = .all
         hideDoNotDisturb = false
     }
@@ -925,10 +1065,10 @@ private struct ContactListFilterRequest: Hashable, Sendable {
     let revision: Int
     let sidebarSelection: SidebarSelection
     let searchText: String
-    let locationFilter: String
-    let relationshipFilter: RelationshipLevel?
-    let stageFilter: ContactStage?
-    let interestFilter: InterestQuickFilter
+    let locationFilter: FilterSelection<String>
+    let relationshipFilter: FilterSelection<RelationshipLevel>
+    let stageFilter: FilterSelection<ContactStage>
+    let interestFilter: FilterSelection<InterestQuickFilter>
     let hideDoNotDisturb: Bool
     let sortOption: ContactSortOption
     let sortAscending: Bool
@@ -942,13 +1082,11 @@ private enum ContactListFiltering {
         request: ContactListFilterRequest
     ) -> [ContactListItem]? {
         let queryTokens = SearchNormalizer.queryTokens(from: request.searchText)
-        let locationQuery = request.locationFilter.lowercased()
-
         if request.sidebarSelection == .allContacts,
            queryTokens.isEmpty,
-           locationQuery.isEmpty,
-           request.relationshipFilter == nil,
-           request.stageFilter == nil,
+           request.locationFilter == .all,
+           request.relationshipFilter == .all,
+           request.stageFilter == .all,
            request.interestFilter == .all,
            !request.hideDoNotDisturb {
             return CRMStore.sortedContacts(
@@ -992,38 +1130,24 @@ private enum ContactListFiltering {
                 continue
             }
 
-            if !locationQuery.isEmpty {
-                let location = [contact.countryCode, contact.city]
-                    .compactMap { Normalization.nilIfBlank($0) }
-                    .joined(separator: ", ")
-                    .lowercased()
-                if !location.contains(locationQuery) {
-                    continue
-                }
-            }
-
-            if let relationshipFilter = request.relationshipFilter,
-               contact.relationshipLevel != relationshipFilter {
+            let location = Self.formattedLocation(country: contact.countryCode, city: contact.city)
+            let locationValue = location.map(FilterValue.value) ?? .blank
+            if !Self.includes(request.locationFilter, value: locationValue) {
                 continue
             }
-            if let stageFilter = request.stageFilter, contact.stage != stageFilter {
+
+            if !Self.includes(request.relationshipFilter, value: .value(contact.relationshipLevel)) {
+                continue
+            }
+            if !Self.includes(request.stageFilter, value: .value(contact.stage)) {
                 continue
             }
             if request.hideDoNotDisturb && contact.doNotDisturb {
                 continue
             }
 
-            switch request.interestFilter {
-            case .all:
-                break
-            case .productYes where contact.interestProduct != .yes:
+            if !Self.includesInterest(request.interestFilter, contact: contact) {
                 continue
-            case .businessYes where contact.interestBusiness != .yes:
-                continue
-            case .eitherYes where contact.interestProduct != .yes && contact.interestBusiness != .yes:
-                continue
-            default:
-                break
             }
 
             result.append(contact)
@@ -1034,8 +1158,243 @@ private enum ContactListFiltering {
             ascending: request.sortAscending
         )
     }
+
+    private static func includes<Value: Hashable & Sendable>(
+        _ selection: FilterSelection<Value>,
+        value: FilterValue<Value>
+    ) -> Bool {
+        switch selection {
+        case .all: return true
+        case .subset(let values): return values.contains(value)
+        }
+    }
+
+    private static func includesInterest(
+        _ selection: FilterSelection<InterestQuickFilter>,
+        contact: ContactListItem
+    ) -> Bool {
+        switch selection {
+        case .all:
+            return true
+        case .subset(let selected):
+            if selected.contains(.blank),
+               contact.interestProduct == .none && contact.interestBusiness == .none {
+                return true
+            }
+            return selected.contains { value in
+                guard case .value(let filter) = value else { return false }
+                switch filter {
+                case .all: return true
+                case .productYes: return contact.interestProduct == .yes
+                case .businessYes: return contact.interestBusiness == .yes
+                case .eitherYes:
+                    return contact.interestProduct == .yes || contact.interestBusiness == .yes
+                }
+            }
+        }
+    }
+
+    private static func formattedLocation(country: String?, city: String?) -> String? {
+        let parts = [country, city].compactMap { Normalization.nilIfBlank($0) }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
 }
 
 private enum ContactListRendering {
     static let batchSize = 120
+}
+
+private enum ContactFilterKind: Int, CaseIterable, Hashable {
+    case location
+    case relationship
+    case stage
+    case interest
+    case doNotDisturb
+}
+
+enum FilterValue<Value: Hashable & Sendable>: Hashable, Sendable {
+    case blank
+    case value(Value)
+}
+
+enum FilterSelection<Value: Hashable & Sendable>: Hashable, Sendable {
+    case all
+    case subset(Set<FilterValue<Value>>)
+}
+
+private struct FilterOption<Value: Hashable & Sendable>: Identifiable {
+    let value: FilterValue<Value>
+    let title: String
+    let count: Int
+
+    var id: FilterValue<Value> { value }
+}
+
+private struct QuickFilterChip<Value: Hashable & Sendable>: View {
+    let title: String
+    let label: String
+    @Binding var selection: FilterSelection<Value>
+    let options: [FilterOption<Value>]
+    let isActive: Bool
+    @Binding var isPopoverPresented: Bool
+
+    var body: some View {
+        Button {
+            isPopoverPresented = true
+        } label: {
+            HStack(spacing: 5) {
+                Text(label)
+                    .font(.caption.weight(isActive ? .semibold : .regular))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                isActive ? Color.accentColor.opacity(0.12) : Color.clear,
+                in: Capsule()
+            )
+            .overlay {
+                Capsule()
+                    .stroke(
+                        isActive ? Color.accentColor : Color.secondary.opacity(0.25),
+                        lineWidth: 1
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $isPopoverPresented) {
+            QuickFilterPopover(
+                title: title,
+                selection: $selection,
+                options: options
+            )
+        }
+    }
+}
+
+private struct QuickFilterPopover<Value: Hashable & Sendable>: View {
+    let title: String
+    @Binding var selection: FilterSelection<Value>
+    let options: [FilterOption<Value>]
+
+    @State private var searchText = ""
+    @State private var showSelectedOnly = false
+    @FocusState private var searchIsFocused: Bool
+
+    private var selectedValues: Set<FilterValue<Value>> {
+        switch selection {
+        case .all: return Set(options.map(\.value))
+        case .subset(let values): return values
+        }
+    }
+
+    private var visibleOptions: [FilterOption<Value>] {
+        options.filter { option in
+            let matchesSearch = searchText.isEmpty ||
+                option.title.localizedCaseInsensitiveContains(searchText)
+            let matchesSelection = !showSelectedOnly || selectedValues.contains(option.value)
+            return matchesSearch && matchesSelection
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 9) {
+            Text("Фильтр «\(title)»")
+                .font(.headline)
+
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Поиск", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .focused($searchIsFocused)
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(searchIsFocused ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: 2)
+            }
+
+            HStack {
+                Button(selectionIsAll ? "Снять все" : "Выбрать все") {
+                    if selectionIsAll {
+                        selection = .subset([])
+                    } else {
+                        selection = .all
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+
+                Spacer()
+
+                Button("Только выбранные") {
+                    showSelectedOnly.toggle()
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(showSelectedOnly ? Color.accentColor : Color.secondary)
+            }
+            .font(.callout)
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(visibleOptions) { option in
+                        Button {
+                            toggle(option.value)
+                        } label: {
+                            HStack(spacing: 9) {
+                                Image(systemName: selectedValues.contains(option.value) ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(selectedValues.contains(option.value) ? Color.accentColor : Color.secondary)
+                                    .frame(width: 20)
+                                Text(option.title)
+                                    .lineLimit(1)
+                                Spacer(minLength: 12)
+                                Text(option.count.formatted())
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.plain)
+
+                        if option.id != visibleOptions.last?.id {
+                            Divider()
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 340)
+        }
+        .padding(14)
+        .frame(width: 330)
+    }
+
+    private var selectionIsAll: Bool {
+        if case .all = selection { return true }
+        return false
+    }
+
+    private func toggle(_ value: FilterValue<Value>) {
+        var values = selectedValues
+        if !values.insert(value).inserted {
+            values.remove(value)
+        }
+        let allValues = Set(options.map(\.value))
+        selection = values == allValues ? .all : .subset(values)
+    }
 }

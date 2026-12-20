@@ -701,10 +701,32 @@ final class AssKickCoreTests: XCTestCase {
             stageFilter: .warming,
             hideDoNotDisturb: true
         )
+        let multipleStagesSQL = SmartListSQLService.buildFilterSQL(
+            stageSelection: .subset([.value(.warming), .value(.pitched)])
+        )
+        let noStagesSQL = SmartListSQLService.buildFilterSQL(
+            stageSelection: .subset([])
+        )
+        let multipleLocationsSQL = SmartListSQLService.buildFilterSQL(
+            locationSelection: .subset([.value("PL, Варшава"), .value("DE, Берлин")])
+        )
+        let blankLocationSQL = SmartListSQLService.buildFilterSQL(
+            locationSelection: .subset([.blank])
+        )
 
         try dbManager.dbWriter.read { db in
             XCTAssertEqual(try SmartListSQLService.execute(sql: warmingSQL, in: db), [annaId])
             XCTAssertEqual(try SmartListSQLService.execute(sql: combinedSQL, in: db), [annaId])
+            XCTAssertEqual(
+                Set(try SmartListSQLService.execute(sql: multipleStagesSQL, in: db)),
+                Set([annaId, borisId])
+            )
+            XCTAssertEqual(try SmartListSQLService.execute(sql: noStagesSQL, in: db), [])
+            XCTAssertEqual(
+                Set(try SmartListSQLService.execute(sql: multipleLocationsSQL, in: db)),
+                Set([annaId, borisId])
+            )
+            XCTAssertEqual(try SmartListSQLService.execute(sql: blankLocationSQL, in: db), [])
         }
 
         // CRMStore validation and creation

@@ -164,7 +164,11 @@ enum SmartListSQLService {
         relationshipFilter: RelationshipLevel? = nil,
         stageFilter: ContactStage? = nil,
         interestFilter: InterestQuickFilter = .all,
-        hideDoNotDisturb: Bool = false
+        hideDoNotDisturb: Bool = false,
+        locationSelection: FilterSelection<String> = .all,
+        relationshipSelection: FilterSelection<RelationshipLevel> = .all,
+        stageSelection: FilterSelection<ContactStage> = .all,
+        interestSelection: FilterSelection<InterestQuickFilter> = .all
     ) -> String {
         var conditions: [String] = []
 
@@ -193,8 +197,10 @@ enum SmartListSQLService {
             conditions.append("c.id IN (SELECT DISTINCT contact_id FROM search_index WHERE search_index MATCH '\(escapedFTS)')")
         }
 
+        let countryExpr = "TRIM(COALESCE(c.country_code, ''))"
+        let cityExpr = "TRIM(COALESCE(c.city, ''))"
+        let locationExpr = "TRIM(CASE WHEN \(countryExpr) != '' THEN \(countryExpr) ELSE '' END || CASE WHEN \(countryExpr) != '' AND \(cityExpr) != '' THEN ', ' ELSE '' END || CASE WHEN \(cityExpr) != '' THEN \(cityExpr) ELSE '' END)"
         if let trimmedLocation = Normalization.nilIfBlank(locationFilter) {
-            let locationExpr = "TRIM(COALESCE(c.country_code, '') || CASE WHEN COALESCE(c.country_code, '') != '' AND COALESCE(c.city, '') != '' THEN ', ' ELSE '' END || COALESCE(c.city, ''))"
             let escapedRaw = escapeSQLLikeLiteral(trimmedLocation)
             let escapedLower = escapeSQLLikeLiteral(trimmedLocation.lowercased())
             if escapedRaw == escapedLower {
@@ -204,12 +210,34 @@ enum SmartListSQLService {
             }
         }
 
+        if let condition = filterSelectionCondition(
+            locationSelection,
+            blankCondition: "\(locationExpr) = ''",
+            valueCondition: { "\(locationExpr) = '\(escapeSQLLiteral($0))'" }
+        ) {
+            conditions.append(condition)
+        }
+
         if let relationshipFilter {
             conditions.append("c.relationship_level = '\(escapeSQLLiteral(relationshipFilter.rawValue))'")
+        }
+        if let condition = filterSelectionCondition(
+            relationshipSelection,
+            blankCondition: "0",
+            valueCondition: { "c.relationship_level = '\(escapeSQLLiteral($0.rawValue))'" }
+        ) {
+            conditions.append(condition)
         }
 
         if let stageFilter {
             conditions.append("c.stage = '\(escapeSQLLiteral(stageFilter.rawValue))'")
+        }
+        if let condition = filterSelectionCondition(
+            stageSelection,
+            blankCondition: "0",
+            valueCondition: { "c.stage = '\(escapeSQLLiteral($0.rawValue))'" }
+        ) {
+            conditions.append(condition)
         }
 
         switch interestFilter {
@@ -221,6 +249,24 @@ enum SmartListSQLService {
             conditions.append("c.interest_business = 'yes'")
         case .eitherYes:
             conditions.append("(c.interest_product = 'yes' OR c.interest_business = 'yes')")
+        }
+        if let condition = filterSelectionCondition(
+            interestSelection,
+            blankCondition: "c.interest_product = 'none' AND c.interest_business = 'none'",
+            valueCondition: { filter in
+                switch filter {
+                case .all:
+                    return "1"
+                case .productYes:
+                    return "c.interest_product = 'yes'"
+                case .businessYes:
+                    return "c.interest_business = 'yes'"
+                case .eitherYes:
+                    return "(c.interest_product = 'yes' OR c.interest_business = 'yes')"
+                }
+            }
+        ) {
+            conditions.append(condition)
         }
 
         if hideDoNotDisturb {
@@ -327,5 +373,25 @@ enum SmartListSQLService {
             .replacingOccurrences(of: "%", with: "\\%")
             .replacingOccurrences(of: "_", with: "\\_")
             .replacingOccurrences(of: "'", with: "''")
+    }
+
+    private static func filterSelectionCondition<Value: Hashable & Sendable>(
+        _ selection: FilterSelection<Value>,
+        blankCondition: String,
+        valueCondition: (Value) -> String?
+    ) -> String? {
+        guard case .subset(let selectedValues) = selection else { return nil }
+        guard !selectedValues.isEmpty else { return "0" }
+
+        let conditions = selectedValues.compactMap { selectedValue -> String? in
+            switch selectedValue {
+            case .blank:
+                return blankCondition
+            case .value(let value):
+                return valueCondition(value)
+            }
+        }
+        guard !conditions.isEmpty else { return "0" }
+        return "(\(conditions.joined(separator: " OR ")))"
     }
 }
