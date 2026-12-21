@@ -525,7 +525,7 @@ final class DatabaseManager {
         }
     }
 
-    /// Records an interaction idempotently by `external_hash`, updates `last_interaction_at`, and updates FTS5.
+    /// Records an interaction idempotently by `external_hash`, updates meaningful touches, and updates FTS5.
     @discardableResult
     func recordInteraction(_ interaction: Interaction, in db: Database) throws -> (inserted: Bool, interaction: Interaction) {
         if let hash = Normalization.nilIfBlank(interaction.externalHash),

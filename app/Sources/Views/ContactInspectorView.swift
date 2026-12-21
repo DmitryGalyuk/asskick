@@ -58,7 +58,6 @@ private struct ContactDetailEditor: View {
     @State private var newReminderDueAt: Date = Date().addingTimeInterval(3600)
 
     @State private var timelineFilter: TimelineFilter = .all
-    @State private var quickEntryKind: InteractionType = .messageOut
     @State private var quickEntryText: String = ""
 
     @State private var dossierSaveTask: Task<Void, Never>?
@@ -796,29 +795,57 @@ private struct ContactDetailEditor: View {
     // MARK: - Top Quick Interaction Bar
 
     private var quickInteractionBar: some View {
-        HStack(spacing: 8) {
-            Picker("Тип", selection: $quickEntryKind) {
-                ForEach(InteractionType.allCases, id: \.self) { type in
-                    Text(type.localizedTitle).tag(type)
+        VStack(spacing: 8) {
+            TextField("Текст сообщения, встречи или заметки…", text: $quickEntryText, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(2...5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    quickInteractionButton(.messageOut, systemImage: "arrow.up.right")
+                    quickInteractionButton(.messageIn, systemImage: "arrow.down.left")
+                    quickInteractionButton(.meeting, systemImage: "person.2")
+                    quickInteractionButton(.note, systemImage: "note.text")
+                }
+
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible())],
+                    alignment: .leading,
+                    spacing: 6
+                ) {
+                    quickInteractionButton(.messageOut, systemImage: "arrow.up.right")
+                    quickInteractionButton(.messageIn, systemImage: "arrow.down.left")
+                    quickInteractionButton(.meeting, systemImage: "person.2")
+                    quickInteractionButton(.note, systemImage: "note.text")
                 }
             }
-            .labelsHidden()
-            .fixedSize()
-
-            TextField("Быстрая запись: заметка, звонок или встреча...", text: $quickEntryText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { submitQuickInteraction() }
-
-            Button("Добавить") {
-                submitQuickInteraction()
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
-            .fixedSize()
-            .disabled(quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(10)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+    }
+
+    @ViewBuilder
+    private func quickInteractionButton(_ type: InteractionType, systemImage: String) -> some View {
+        let button = Button {
+            submitQuickInteraction(type: type)
+        } label: {
+            Label(type.localizedTitle, systemImage: systemImage)
+                .font(.caption)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .controlSize(.small)
+        .disabled(quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+        if type == .note {
+            button
+                .buttonStyle(.bordered)
+                .tint(.secondary)
+        } else {
+            button
+                .buttonStyle(.borderedProminent)
+                .tint(type == .messageIn ? .blue : (type == .meeting ? .purple : .accentColor))
+        }
     }
 
     // MARK: - Actions & Helpers
@@ -893,17 +920,18 @@ private struct ContactDetailEditor: View {
         newPhoneText = ""
     }
 
-    private func submitQuickInteraction() {
+    private func submitQuickInteraction(type: InteractionType) {
         let text = quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        store.addInteraction(
+        let saved = store.addInteraction(
             contactId: contactId,
             source: .manual,
-            type: quickEntryKind,
-            content: text,
-            isMeaningfulTouch: quickEntryKind != .note
+            type: type,
+            content: text
         )
-        quickEntryText = ""
+        if saved {
+            quickEntryText = ""
+        }
     }
 
     private func whatsAppDigits(phones: [ContactPhone]) -> String? {
@@ -1076,35 +1104,6 @@ private enum TimelineFilter: CaseIterable {
         case .notes: return "Заметки"
         case .touches: return "Касания"
         }
-    }
-}
-
-private enum QuickInteractionKind: CaseIterable {
-    case note
-    case call
-    case meeting
-    case microTouch
-
-    var title: String {
-        switch self {
-        case .note: return "Заметка"
-        case .call: return "Звонок"
-        case .meeting: return "Встреча"
-        case .microTouch: return "Микро-касание"
-        }
-    }
-
-    var interactionType: InteractionType {
-        switch self {
-        case .note: return .note
-        case .call: return .call
-        case .meeting: return .meeting
-        case .microTouch: return .messageOut
-        }
-    }
-
-    var isMeaningfulTouch: Bool {
-        self != .note
     }
 }
 

@@ -163,25 +163,24 @@ enum InteractionSource: String, Codable, CaseIterable, Hashable {
 enum InteractionType: String, Codable, CaseIterable, Hashable {
     case messageIn = "message_in"
     case messageOut = "message_out"
-    case likeComment = "like_comment"
-    case like
-    case comment
-    case call
     case meeting
     case note
-    case orderEvent = "order_event"
 
     var localizedTitle: String {
         switch self {
         case .messageIn: return "Входящее"
         case .messageOut: return "Исходящее"
-        case .likeComment: return "Лайк / Коммент"
-        case .like: return "Лайк"
-        case .comment: return "Коммент"
-        case .call: return "Звонок"
         case .meeting: return "Встреча"
         case .note: return "Заметка"
-        case .orderEvent: return "Заказ"
+        }
+    }
+
+    var isMeaningfulTouch: Bool {
+        switch self {
+        case .messageIn, .messageOut, .meeting:
+            return true
+        case .note:
+            return false
         }
     }
 }

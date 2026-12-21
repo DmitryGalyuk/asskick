@@ -80,7 +80,7 @@ final class HudCaptureModel {
 
     let store: CRMStore
     var mode: CaptureMode = .single
-    var quickType: InteractionType = .like
+    var quickType: InteractionType = .messageOut
     var capturedTexts: [String] = []
     var frameCount = 0
     var statusText = ""
@@ -217,7 +217,7 @@ final class HudCaptureModel {
         let instructions = """
         Верни строго валидный JSON без Markdown. Сегодня \(date).
         Целевое приложение/source: \(source.rawValue). Владельцы CRM: Дмитрий Галюк, Dmitry Galyuk.
-        Схема: {"contact_name":"...","handles":{"linkedin":null,"instagram":null,"telegram":null,"phone":null},"dossier_facts":"...","suggested_stage":"warm|need|offered|thinking|pause|dnd|null","interactions":[{"date":"YYYY-MM-DD","type":"message_in|message_out|like|comment|note","summary":"..."}]}.
+        Схема: {"contact_name":"...","handles":{"linkedin":null,"instagram":null,"telegram":null,"phone":null},"dossier_facts":"...","suggested_stage":"warm|need|offered|thinking|pause|dnd|null","interactions":[{"date":"YYYY-MM-DD","type":"message_out|message_in|meeting|note","summary":"..."}]}.
         Склеивай дубли на стыках кадров. Один непрерывный диалог объединяй в эпизод, но разделяй при паузе 2–3 дня или смене темы.
         Переводи Вчера, Среда и относительные даты в точную дату YYYY-MM-DD.
         """
@@ -486,9 +486,9 @@ struct FloatingHudView: View {
                     Spacer()
                     if model.mode == .single {
                         HStack {
-                            Button("Лайк") { model.quickType = .like }
-                            Button("Коммент") { model.quickType = .comment }
-                            Button("Сообщение") { model.quickType = .messageIn }
+                            Button("Исходящее") { model.quickType = .messageOut }
+                            Button("Входящее") { model.quickType = .messageIn }
+                            Button("Встреча") { model.quickType = .meeting }
                             Button("Заметка") { model.quickType = .note }
                         }
                         .buttonStyle(.bordered)

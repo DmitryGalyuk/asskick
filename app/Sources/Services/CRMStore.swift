@@ -350,21 +350,21 @@ final class CRMStore {
 
     // MARK: - Interactions
 
+    @discardableResult
     func addInteraction(
         contactId: Int64,
         source: InteractionSource = .manual,
         type: InteractionType,
-        content: String,
-        isMeaningfulTouch: Bool
-    ) {
-        guard let cleaned = Normalization.nilIfBlank(content) else { return }
+        content: String
+    ) -> Bool {
+        guard let cleaned = Normalization.nilIfBlank(content) else { return false }
         let interaction = Interaction(
             contactId: contactId,
             source: source.rawValue,
             type: type.rawValue,
             content: cleaned,
             happenedAt: Int64(Date().timeIntervalSince1970),
-            isMeaningfulTouch: isMeaningfulTouch
+            isMeaningfulTouch: type.isMeaningfulTouch
         )
         do {
             let result = try databaseManager.recordInteraction(interaction)
@@ -372,8 +372,10 @@ final class CRMStore {
                 handleContactListMutation(for: contactId)
             }
             inspectorStore.reloadSelectedContact()
+            return true
         } catch {
             lastErrorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -840,7 +842,9 @@ final class CRMStore {
             var maxTimestamp: Int64 = 0
             for draft in interactions where draft.isSelected {
                 let timestamp = Self.hudDateTimestamp(draft.date)
-                maxTimestamp = max(maxTimestamp, timestamp)
+                if draft.type.isMeaningfulTouch {
+                    maxTimestamp = max(maxTimestamp, timestamp)
+                }
                 let externalHash = "hud-\(id)-\(timestamp)-\(draft.summary.hashValue)"
                 let interaction = Interaction(
                     contactId: id,
@@ -848,7 +852,7 @@ final class CRMStore {
                     type: draft.type.rawValue,
                     content: draft.summary,
                     happenedAt: timestamp,
-                    isMeaningfulTouch: true,
+                    isMeaningfulTouch: draft.type.isMeaningfulTouch,
                     externalHash: externalHash
                 )
                 _ = try databaseManager.recordInteraction(interaction, in: db)

@@ -181,11 +181,11 @@ enum DemoDataService {
             try databaseManager.recordInteraction(Interaction(
                 contactId: maxId,
                 source: InteractionSource.telegram.rawValue,
-                type: InteractionType.call.rawValue,
+                type: InteractionType.meeting.rawValue,
                 content: "Созвонились по оффлайн-встрече в центре Варшавы",
                 happenedAt: nowEpoch - 1800,
                 isMeaningfulTouch: true,
-                externalHash: "demo_max_call_1"
+                externalHash: "demo_max_meeting_1"
             ))
         }
 

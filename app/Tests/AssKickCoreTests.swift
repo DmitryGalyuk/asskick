@@ -183,8 +183,80 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(matchedIDs, [contactId])
     }
 
+    func testInteractionTypesUpdateMeaningfulTouchDatesOnly() throws {
+        XCTAssertEqual(
+            Set(InteractionType.allCases.map(\.rawValue)),
+            Set(["message_out", "message_in", "meeting", "note"])
+        )
+
+        for type in [InteractionType.messageOut, .messageIn, .meeting] {
+            let contact = try makeStoreContact("Touch \(type.rawValue)")
+            let contactId = try XCTUnwrap(contact.id)
+            try dbManager.dbWriter.write { db in
+                try db.execute(
+                    sql: "UPDATE contacts SET last_interaction_at = 100 WHERE id = ?",
+                    arguments: [contactId]
+                )
+            }
+
+            let result = try dbManager.recordInteraction(Interaction(
+                contactId: contactId,
+                source: "manual",
+                type: type.rawValue,
+                content: "Meaningful touch",
+                happenedAt: 200,
+                isMeaningfulTouch: type.isMeaningfulTouch
+            ))
+            let lastInteractionAt = try dbManager.dbWriter.read { db in
+                try Contact.fetchOne(db, key: contactId)?.lastInteractionAt
+            }
+
+            XCTAssertEqual(result.interaction.type, type.rawValue)
+            XCTAssertTrue(result.interaction.isMeaningfulTouch)
+            XCTAssertEqual(lastInteractionAt, 200)
+        }
+
+        let notedContact = try makeStoreContact("Note with previous touch")
+        let notedContactId = try XCTUnwrap(notedContact.id)
+        try dbManager.dbWriter.write { db in
+            try db.execute(
+                sql: "UPDATE contacts SET last_interaction_at = 100 WHERE id = ?",
+                arguments: [notedContactId]
+            )
+        }
+        let noteResult = try dbManager.recordInteraction(Interaction(
+            contactId: notedContactId,
+            source: "manual",
+            type: InteractionType.note.rawValue,
+            content: "A note",
+            happenedAt: 200,
+            isMeaningfulTouch: InteractionType.note.isMeaningfulTouch
+        ))
+        let existingLastInteractionAt = try dbManager.dbWriter.read { db in
+            try Contact.fetchOne(db, key: notedContactId)?.lastInteractionAt
+        }
+        XCTAssertEqual(noteResult.interaction.type, InteractionType.note.rawValue)
+        XCTAssertFalse(noteResult.interaction.isMeaningfulTouch)
+        XCTAssertEqual(existingLastInteractionAt, 100)
+
+        let untouchedContact = try makeStoreContact("Note without previous touch")
+        let untouchedContactId = try XCTUnwrap(untouchedContact.id)
+        _ = try dbManager.recordInteraction(Interaction(
+            contactId: untouchedContactId,
+            source: "manual",
+            type: InteractionType.note.rawValue,
+            content: "A note without a previous touch",
+            happenedAt: 200,
+            isMeaningfulTouch: InteractionType.note.isMeaningfulTouch
+        ))
+        let untouchedLastInteractionAt = try dbManager.dbWriter.read { db in
+            try Contact.fetchOne(db, key: untouchedContactId)?.lastInteractionAt
+        }
+        XCTAssertNil(untouchedLastInteractionAt)
+    }
+
     @MainActor
-    func testAddingInteractionToSelectedContactDefersListRefreshAndReloadsInspector() async throws {
+    func testAllInteractionTypesDeferListRefreshAndReloadInspector() async throws {
         let contact = try makeStoreContact("Selected Contact")
         let contactId = try XCTUnwrap(contact.id)
         let store = CRMStore(databaseManager: dbManager)
@@ -192,23 +264,32 @@ final class AssKickCoreTests: XCTestCase {
         let contactsBefore = store.allContacts
         let revisionBefore = store.contactListRevision
 
-        store.addInteraction(
-            contactId: contactId,
-            type: .note,
-            content: "Immediate inspector update",
-            isMeaningfulTouch: true
-        )
+        for (index, type) in InteractionType.allCases.enumerated() {
+            XCTAssertTrue(store.addInteraction(
+                contactId: contactId,
+                type: type,
+                content: "Immediate inspector update \(type.rawValue)"
+            ))
+            XCTAssertEqual(store.allContacts, contactsBefore)
+            XCTAssertEqual(store.contactListRevision, revisionBefore)
+            XCTAssertTrue(store.hasPendingListRefresh)
 
-        XCTAssertEqual(store.allContacts, contactsBefore)
-        XCTAssertEqual(store.contactListRevision, revisionBefore)
-        XCTAssertTrue(store.hasPendingListRefresh)
-        let interactionCount = try await dbManager.dbWriter.read { db in try Interaction.fetchCount(db) }
-        XCTAssertEqual(interactionCount, 1)
-
-        for _ in 0..<100 where store.inspectorStore.interactions.isEmpty {
-            try await Task.sleep(nanoseconds: 10_000_000)
+            for _ in 0..<100 where store.inspectorStore.interactions.count < index + 1 {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertEqual(store.inspectorStore.interactions.count, index + 1)
         }
-        XCTAssertEqual(store.inspectorStore.interactions.count, 1)
+
+        let storedInteractions = try await dbManager.dbWriter.read { db in
+            try Interaction
+                .filter(Column("contact_id") == contactId)
+                .fetchAll(db)
+        }
+        XCTAssertEqual(Set(storedInteractions.map(\.type)), Set(InteractionType.allCases.map(\.rawValue)))
+        XCTAssertEqual(
+            Set(storedInteractions.filter(\.isMeaningfulTouch).map(\.type)),
+            Set(["message_out", "message_in", "meeting"])
+        )
     }
 
     @MainActor
@@ -263,6 +344,36 @@ final class AssKickCoreTests: XCTestCase {
         store.contactListQueryDidChange()
         XCTAssertFalse(store.hasPendingListRefresh)
         XCTAssertTrue(try XCTUnwrap(store.contactListItem(id: contactId)).searchBlob.contains("new_handle"))
+    }
+
+    func testQuickCaptureNotesDoNotReplaceLastMeaningfulTouch() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        try store.saveQuickCapture(
+            contactId: nil,
+            newName: "Quick Capture Contact",
+            handles: HudHandles(),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [
+                HudInteractionDraft(date: "2026-12-21", type: .note, summary: "A note"),
+                HudInteractionDraft(date: "2026-12-20", type: .meeting, summary: "A meeting")
+            ],
+            source: "manual"
+        )
+
+        let savedData = try dbManager.dbWriter.read { db -> (Contact?, [Interaction]) in
+            let contact = try Contact.filter(Column("full_name") == "Quick Capture Contact").fetchOne(db)
+            let interactions = try Interaction.fetchAll(db)
+            return (contact, interactions)
+        }
+        let contact = try XCTUnwrap(savedData.0)
+        let note = try XCTUnwrap(savedData.1.first { $0.type == InteractionType.note.rawValue })
+        let meeting = try XCTUnwrap(savedData.1.first { $0.type == InteractionType.meeting.rawValue })
+
+        XCTAssertFalse(note.isMeaningfulTouch)
+        XCTAssertTrue(meeting.isMeaningfulTouch)
+        XCTAssertGreaterThan(note.happenedAt, meeting.happenedAt)
+        XCTAssertEqual(contact.lastInteractionAt, meeting.happenedAt)
     }
 
     @MainActor
@@ -391,8 +502,7 @@ final class AssKickCoreTests: XCTestCase {
         store.addInteraction(
             contactId: firstContactId,
             type: .note,
-            content: "Pending list refresh",
-            isMeaningfulTouch: true
+            content: "Pending list refresh"
         )
         let contactsBefore = store.allContacts
         let revisionBefore = store.contactListRevision
@@ -462,8 +572,7 @@ final class AssKickCoreTests: XCTestCase {
             store.addInteraction(
                 contactId: contactId,
                 type: .note,
-                content: content,
-                isMeaningfulTouch: true
+                content: content
             )
             XCTAssertTrue(store.hasPendingListRefresh)
         }
@@ -963,7 +1072,7 @@ final class AssKickCoreTests: XCTestCase {
         try dbManager.recordInteraction(Interaction(
             contactId: betaId,
             source: "manual",
-            type: "note",
+            type: InteractionType.meeting.rawValue,
             content: "Recent",
             happenedAt: 200,
             isMeaningfulTouch: true
@@ -971,7 +1080,7 @@ final class AssKickCoreTests: XCTestCase {
         try dbManager.recordInteraction(Interaction(
             contactId: gammaId,
             source: "manual",
-            type: "note",
+            type: InteractionType.meeting.rawValue,
             content: "Older",
             happenedAt: 100,
             isMeaningfulTouch: true
