@@ -109,6 +109,35 @@ private struct ContactDetailEditor: View {
         }
         .onAppear {
             applyContact(contact)
+            inspectorStore.hasUnsavedContactChanges = false
+        }
+        .onChange(of: editedContact) { _, updatedContact in
+            inspectorStore.hasUnsavedContactChanges = updatedContact != contact
+        }
+        .onDisappear {
+            dossierSaveTask?.cancel()
+        }
+        .confirmationDialog(
+            "Есть несохранённые изменения",
+            isPresented: Binding(
+                get: { inspectorStore.isContactSelectionPending },
+                set: { if !$0 { store.cancelPendingContactSelection() } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Сохранить") {
+                dossierSaveTask?.cancel()
+                store.completePendingContactSelection(saveChanges: true, contact: editedContact)
+            }
+            Button("Не сохранять", role: .destructive) {
+                dossierSaveTask?.cancel()
+                store.completePendingContactSelection()
+            }
+            Button("Остаться", role: .cancel) {
+                store.cancelPendingContactSelection()
+            }
+        } message: {
+            Text("Сохранить изменения в карточке перед переходом?")
         }
     }
 
@@ -816,13 +845,11 @@ private struct ContactDetailEditor: View {
         updateDossierEditorHeight()
     }
 
-    private func persistContactChanges() {
+    private var editedContact: Contact {
         var updated = contact
         let trimmedName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedName.isEmpty {
             updated.fullName = trimmedName
-        } else {
-            fullName = contact.fullName
         }
         updated.tgUsername = Normalization.nilIfBlank(tgUsername)
         updated.igHandle = Normalization.nilIfBlank(igHandle)
@@ -839,8 +866,14 @@ private struct ContactDetailEditor: View {
         updated.doNotDisturb = doNotDisturb
         updated.referredByContactId = referredByContactId
         updated.dossierSummary = Normalization.nilIfBlank(dossierSummary)
+        return updated
+    }
 
-        store.updateContact(updated)
+    private func persistContactChanges() {
+        if fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            fullName = contact.fullName
+        }
+        store.updateContact(editedContact)
     }
 
     private func scheduleDossierAutosave() {

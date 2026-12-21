@@ -405,6 +405,54 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertTrue(store.hasPendingListRefresh)
     }
 
+    @MainActor
+    func testContactSelectionWaitsForUnsavedChangesDecision() throws {
+        let firstContactId = try XCTUnwrap(try makeStoreContact("First Contact").id)
+        let secondContactId = try XCTUnwrap(try makeStoreContact("Second Contact").id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(firstContactId)
+        store.inspectorStore.hasUnsavedContactChanges = true
+
+        store.selectContact(secondContactId)
+
+        XCTAssertEqual(store.selectedContactId, firstContactId)
+        XCTAssertTrue(store.inspectorStore.isContactSelectionPending)
+        var updatedContact = try XCTUnwrap(try dbManager.dbWriter.read { db in
+            try Contact.fetchOne(db, key: firstContactId)
+        })
+        updatedContact.igHandle = "updated_handle"
+        XCTAssertTrue(store.completePendingContactSelection(saveChanges: true, contact: updatedContact))
+
+        XCTAssertEqual(store.selectedContactId, secondContactId)
+        XCTAssertFalse(store.inspectorStore.isContactSelectionPending)
+        XCTAssertFalse(store.inspectorStore.hasUnsavedContactChanges)
+        let savedContact = try dbManager.dbWriter.read { db in
+            try Contact.fetchOne(db, key: firstContactId)
+        }
+        XCTAssertEqual(savedContact?.igHandle, "updated_handle")
+    }
+
+    @MainActor
+    func testContactSelectionCanDiscardUnsavedChangesAndDeselect() throws {
+        let contactId = try XCTUnwrap(try makeStoreContact("Contact").id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(contactId)
+        store.inspectorStore.hasUnsavedContactChanges = true
+
+        store.selectContact(nil)
+
+        XCTAssertEqual(store.selectedContactId, contactId)
+        XCTAssertTrue(store.inspectorStore.isContactSelectionPending)
+        XCTAssertTrue(store.completePendingContactSelection())
+
+        XCTAssertNil(store.selectedContactId)
+        XCTAssertFalse(store.inspectorStore.hasUnsavedContactChanges)
+        let savedContact = try dbManager.dbWriter.read { db in
+            try Contact.fetchOne(db, key: contactId)
+        }
+        XCTAssertNil(savedContact?.igHandle)
+    }
+
     func testPendingListRefreshFlushesOnlyOnQueryOrExplicitRefresh() throws {
         let contactId = try XCTUnwrap(try makeStoreContact("Refresh Contact").id)
         let store = CRMStore(databaseManager: dbManager)

@@ -183,7 +183,29 @@ final class CRMStore {
 
     func selectContact(_ id: Int64?) {
         guard selectedContactId != id else { return }
+        guard !inspectorStore.hasUnsavedContactChanges else {
+            inspectorStore.requestContactSelection(id)
+            return
+        }
         inspectorStore.selectContact(id)
+    }
+
+    @discardableResult
+    func completePendingContactSelection(
+        saveChanges: Bool = false,
+        contact: Contact? = nil
+    ) -> Bool {
+        guard let request = inspectorStore.takePendingContactSelection() else { return false }
+        if saveChanges {
+            guard let contact, updateContact(contact) else { return false }
+        }
+        inspectorStore.hasUnsavedContactChanges = false
+        inspectorStore.selectContact(request.contactId)
+        return true
+    }
+
+    func cancelPendingContactSelection() {
+        inspectorStore.cancelPendingContactSelection()
     }
 
     private func startMainObservation() {
@@ -282,7 +304,8 @@ final class CRMStore {
 
     // MARK: - Contact Actions
 
-    func updateContact(_ contact: Contact) {
+    @discardableResult
+    func updateContact(_ contact: Contact) -> Bool {
         do {
             let isNewContact = contact.id == nil
             let saved = try databaseManager.saveContact(contact)
@@ -294,8 +317,10 @@ final class CRMStore {
                 }
             }
             inspectorStore.updateContact(saved)
+            return true
         } catch {
             lastErrorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -863,11 +888,16 @@ final class CRMStore {
     }
 }
 
+struct PendingContactSelection {
+    let contactId: Int64?
+}
+
 @Observable
 final class InspectorStore {
     let databaseManager: DatabaseManager
 
     var selectedContactId: Int64?
+    var hasUnsavedContactChanges = false
     private(set) var contact: Contact?
     private(set) var phones: [ContactPhone] = []
     private(set) var interactions: [Interaction] = []
@@ -878,6 +908,7 @@ final class InspectorStore {
     private(set) var referredContacts: [Contact] = []
     var lastErrorMessage: String?
 
+    private var pendingContactSelection: PendingContactSelection?
     private var loadTask: Task<Void, Never>?
     private var generation: UInt = 0
 
@@ -898,6 +929,23 @@ final class InspectorStore {
     func updateContact(_ contact: Contact) {
         guard contact.id == selectedContactId else { return }
         self.contact = contact
+    }
+
+    var isContactSelectionPending: Bool {
+        pendingContactSelection != nil
+    }
+
+    func requestContactSelection(_ contactId: Int64?) {
+        pendingContactSelection = PendingContactSelection(contactId: contactId)
+    }
+
+    func takePendingContactSelection() -> PendingContactSelection? {
+        defer { pendingContactSelection = nil }
+        return pendingContactSelection
+    }
+
+    func cancelPendingContactSelection() {
+        pendingContactSelection = nil
     }
 
     private func loadContactDetails(for contactId: Int64?) {

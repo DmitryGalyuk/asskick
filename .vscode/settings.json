@@ -1,0 +1,11 @@
+{
+    "sqltools.useNodeRuntime": true,
+    "sqltools.connections": [
+        {
+            "previewLimit": 50,
+            "driver": "SQLite",
+            "database": "/Users/dmitrygalyuk/Library/Application Support/AssKick/asskick.db",
+            "name": "AssKick"
+        }
+    ]
+}

@@ -10,6 +10,7 @@ struct ContactsTableView: View {
     @State private var searchText: String = ""
     @State private var filteredContacts: [ContactListItem]?
     @State private var displayedContactCount = 0
+    @State private var displayedContactSelection: Int64?
     @State private var locationFilter: FilterSelection<String> = .all
     @State private var relationshipFilter: FilterSelection<RelationshipLevel> = .all
     @State private var stageFilter: FilterSelection<ContactStage> = .all
@@ -101,10 +102,7 @@ struct ContactsTableView: View {
                         }
                     }
                 } else if let filteredContacts {
-                    List(filteredContacts.prefix(displayedContactCount), selection: Binding(
-                        get: { inspectorStore.selectedContactId },
-                        set: { store.selectContact($0) }
-                    )) { contact in
+                    List(filteredContacts.prefix(displayedContactCount), selection: $displayedContactSelection) { contact in
                         contactRow(contact: contact)
                             .tag(contact.id)
                             .draggable("asskick-contact:\(contact.id)") {
@@ -124,6 +122,20 @@ struct ContactsTableView: View {
         }
         .task(id: contactFilterRequest) {
             await updateFilteredContacts()
+        }
+        .onAppear {
+            displayedContactSelection = inspectorStore.selectedContactId
+        }
+        .onChange(of: displayedContactSelection) { _, selection in
+            store.selectContact(selection)
+        }
+        .onChange(of: inspectorStore.selectedContactId) { _, selection in
+            displayedContactSelection = selection
+        }
+        .onChange(of: inspectorStore.isContactSelectionPending) { _, isPending in
+            if !isPending {
+                displayedContactSelection = inspectorStore.selectedContactId
+            }
         }
         .onChange(of: contactFilterRequest) { oldRequest, newRequest in
             guard oldRequest.sidebarSelection != newRequest.sidebarSelection ||
