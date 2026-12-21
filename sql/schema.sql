@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS contacts (
     wa_jid TEXT,
     ig_handle TEXT,
     fb_url TEXT,
+    tiktok_handle TEXT,
+    linkedin_handle TEXT,
 
     -- External Backoffice Identifiers
     cc_club_id TEXT,

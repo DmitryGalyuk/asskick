@@ -11,6 +11,9 @@ struct NewContactSheet: View {
     @State private var phone: String = ""
     @State private var tgUsername: String = ""
     @State private var igHandle: String = ""
+    @State private var tiktokHandle: String = ""
+    @State private var linkedinHandle: String = ""
+    @State private var fbUrl: String = ""
     @State private var countryCode: String = ""
     @State private var city: String = ""
     @State private var relationshipLevel: RelationshipLevel = .acquaintance
@@ -39,6 +42,16 @@ struct NewContactSheet: View {
                     TextField("Instagram (@handle)", text: $igHandle)
                         .textFieldStyle(.roundedBorder)
                 }
+
+                HStack {
+                    TextField("TikTok (@handle)", text: $tiktokHandle)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("LinkedIn (имя или URL)", text: $linkedinHandle)
+                        .textFieldStyle(.roundedBorder)
+                }
+
+                TextField("Facebook (имя или URL)", text: $fbUrl)
+                    .textFieldStyle(.roundedBorder)
 
                 HStack {
                     TextField("Страна (код, PL)", text: $countryCode)
@@ -79,6 +92,12 @@ struct NewContactSheet: View {
             }
             .formStyle(.grouped)
 
+            if let invalidPlatform = invalidSocialField {
+                Text("Проверьте хендл \(invalidPlatform.title): вставьте профильную ссылку или очистите поле.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
             if !duplicateCandidates.isEmpty {
                 duplicateWarningBox
             }
@@ -101,7 +120,7 @@ struct NewContactSheet: View {
                         saveContact(forceCreate: true)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(isNameEmpty)
+                    .disabled(isNameEmpty || invalidSocialField != nil)
                 }
 
                 Button("Создать") {
@@ -109,7 +128,7 @@ struct NewContactSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(isNameEmpty)
+                .disabled(isNameEmpty || invalidSocialField != nil)
             }
         }
         .padding(20)
@@ -171,12 +190,29 @@ struct NewContactSheet: View {
         fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var invalidSocialField: SocialPlatform? {
+        let fields: [(SocialPlatform, String)] = [
+            (.telegram, tgUsername),
+            (.instagram, igHandle),
+            (.tiktok, tiktokHandle),
+            (.linkedin, linkedinHandle),
+            (.facebook, fbUrl)
+        ]
+        return fields.first {
+            Normalization.nilIfBlank($0.1) != nil
+                && SocialHandleNormalizer.normalize($0.1, for: $0.0) == nil
+        }?.0
+    }
+
     private var currentDraft: ContactDraft {
         ContactDraft(
             fullName: fullName,
             phone: phone,
             tgUsername: tgUsername,
             igHandle: igHandle,
+            fbUrl: fbUrl,
+            tiktokHandle: tiktokHandle,
+            linkedinHandle: linkedinHandle,
             countryCode: countryCode,
             city: city,
             birthDay: birthDay,

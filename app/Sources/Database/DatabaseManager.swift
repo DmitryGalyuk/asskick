@@ -7,6 +7,7 @@ private final class BundleToken {}
 enum DatabaseError: LocalizedError {
     case sqlResourceNotFound(String)
     case invalidContactID
+    case invalidSocialHandle(String)
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,8 @@ enum DatabaseError: LocalizedError {
             return "SQL resource '\(name).sql' not found in application bundle."
         case .invalidContactID:
             return "Contact ID is missing after database operation."
+        case .invalidSocialHandle(let platform):
+            return "Не удалось распознать хендл \(platform)."
         }
     }
 }
@@ -197,7 +200,8 @@ final class DatabaseManager {
                 ]
                 let optionalStrings: [String?] = [
                     contact.tgUsername, contact.tgId, contact.waJid, contact.igHandle,
-                    contact.fbUrl, contact.ccClubId, contact.ccUplineId, contact.countryCode,
+                    contact.fbUrl, contact.tiktokHandle, contact.linkedinHandle,
+                    contact.ccClubId, contact.ccUplineId, contact.countryCode,
                     contact.city, contact.dossierSummary, contact.extraJson
                 ]
                 for value in optionalStrings {
@@ -273,6 +277,16 @@ final class DatabaseManager {
             """)
         }
 
+        migrator.registerMigration("v8_social_handles") { db in
+            let columns = try db.columns(in: "contacts").map(\.name)
+            if !columns.contains("tiktok_handle") {
+                try db.execute(sql: "ALTER TABLE contacts ADD COLUMN tiktok_handle TEXT")
+            }
+            if !columns.contains("linkedin_handle") {
+                try db.execute(sql: "ALTER TABLE contacts ADD COLUMN linkedin_handle TEXT")
+            }
+        }
+
         try migrator.migrate(dbWriter)
     }
 
@@ -303,6 +317,8 @@ final class DatabaseManager {
             contact.waJid,
             contact.igHandle,
             contact.fbUrl,
+            contact.tiktokHandle,
+            contact.linkedinHandle,
             contact.ccClubId,
             contact.ccUplineId,
             contact.countryCode,
@@ -385,6 +401,8 @@ final class DatabaseManager {
                 COALESCE(c.wa_jid, '') || ' ' ||
                 COALESCE(c.ig_handle, '') || ' ' ||
                 COALESCE(c.fb_url, '') || ' ' ||
+                COALESCE(c.tiktok_handle, '') || ' ' ||
+                COALESCE(c.linkedin_handle, '') || ' ' ||
                 COALESCE(c.cc_club_id, '') || ' ' ||
                 COALESCE(c.cc_upline_id, '') || ' ' ||
                 COALESCE(c.country_code, '') || ' ' ||

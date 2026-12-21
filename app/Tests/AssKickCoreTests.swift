@@ -71,6 +71,144 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertNil(reloaded.igHandle)
     }
 
+    func testSocialHandleNormalizerParsesSupportedProfilesAndRejectsShareLinks() throws {
+        XCTAssertEqual(
+            SocialHandleNormalizer.normalize("https://www.tiktok.com/@exicutive.chef/video/123?lang=en", for: .tiktok),
+            "exicutive.chef"
+        )
+        XCTAssertEqual(SocialHandleNormalizer.normalize("@Chef.Name", for: .tiktok), "Chef.Name")
+        XCTAssertNil(SocialHandleNormalizer.parseURL("https://vm.tiktok.com/abc123"))
+        XCTAssertNil(SocialHandleNormalizer.parseURL("https://vt.tiktok.com/abc123"))
+        XCTAssertNil(SocialHandleNormalizer.normalize("https://vm.tiktok.com/abc123", for: .tiktok))
+        XCTAssertNil(SocialHandleNormalizer.normalize("https://vt.tiktok.com/abc123", for: .tiktok))
+        XCTAssertEqual(SocialHandleNormalizer.parseURL("tiktok.com/@user")?.platform, .tiktok)
+
+        XCTAssertEqual(SocialHandleNormalizer.normalize("https://www.linkedin.com/in/ivan-petrov/", for: .linkedin), "ivan-petrov")
+        XCTAssertEqual(
+            SocialHandleNormalizer.normalize("https://pl.linkedin.com/in/ivan-petrov/details/experience/?lipi=x", for: .linkedin),
+            "ivan-petrov"
+        )
+        XCTAssertEqual(
+            SocialHandleNormalizer.normalize("https://www.linkedin.com/company/acme-inc/", for: .linkedin),
+            "company/acme-inc"
+        )
+        XCTAssertEqual(
+            SocialHandleNormalizer.profileURL(for: .linkedin, handle: "company/acme-inc")?.absoluteString,
+            "https://www.linkedin.com/company/acme-inc"
+        )
+
+        XCTAssertEqual(SocialHandleNormalizer.normalize("https://www.facebook.com/john.doe?mibextid=x", for: .facebook), "john.doe")
+        XCTAssertEqual(SocialHandleNormalizer.normalize("https://m.facebook.com/john.doe/about", for: .facebook), "john.doe")
+        XCTAssertEqual(
+            SocialHandleNormalizer.normalize("https://www.facebook.com/profile.php?id=1000123456789&ref=share", for: .facebook),
+            "profile.php?id=1000123456789"
+        )
+        XCTAssertEqual(SocialHandleNormalizer.normalize("fb.com/john.doe", for: .facebook), "john.doe")
+        XCTAssertNil(SocialHandleNormalizer.normalize("https://www.facebook.com/share/abc", for: .facebook))
+        XCTAssertEqual(SocialHandleNormalizer.displayHandle(for: .facebook, handle: "profile.php?id=12345"), "id:12345")
+        XCTAssertEqual(
+            SocialHandleNormalizer.profileURL(for: .facebook, handle: "http://m.facebook.com/john.doe")?.absoluteString,
+            "http://m.facebook.com/john.doe"
+        )
+
+        XCTAssertEqual(SocialHandleNormalizer.normalize("https://t.me/SomeUser?start=1", for: .telegram), "someuser")
+        XCTAssertEqual(SocialHandleNormalizer.normalize("@SomeUser", for: .telegram), "someuser")
+        XCTAssertEqual(SocialHandleNormalizer.normalize("https://www.instagram.com/nastassia_iia/?igsh=x", for: .instagram), "nastassia_iia")
+        XCTAssertEqual(SocialHandleNormalizer.normalize("@nastassia_iia", for: .instagram), "nastassia_iia")
+        XCTAssertNil(SocialHandleNormalizer.normalize("https://instagram.com/reel/abc", for: .instagram))
+        XCTAssertNil(SocialHandleNormalizer.normalize("https://instagram.com/p/abc", for: .instagram))
+        XCTAssertNil(SocialHandleNormalizer.normalize("https://example.com/user", for: .tiktok))
+        XCTAssertNil(SocialHandleNormalizer.normalize("  ", for: .facebook))
+    }
+
+    func testSocialHandleMigrationAddsColumnsAndPreservesLegacyContactsInMemory() throws {
+        let queue = try DatabaseQueue()
+        try queue.write { db in
+            let legacySchema = try SQLResourceLoader.loadSQL(named: "schema")
+                .replacingOccurrences(of: "    tiktok_handle TEXT,\n", with: "")
+                .replacingOccurrences(of: "    linkedin_handle TEXT,\n", with: "")
+                .components(separatedBy: .newlines)
+                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("PRAGMA JOURNAL_MODE") }
+                .joined(separator: "\n")
+            try db.execute(sql: legacySchema)
+            try db.execute(
+                sql: "INSERT INTO contacts (full_name, fb_url, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                arguments: ["Existing contact", "https://facebook.com/old.handle", 1, 1]
+            )
+        }
+
+        let migratedManager = try DatabaseManager(dbWriter: queue)
+        try migratedManager.dbWriter.read { db in
+            let columns = try db.columns(in: "contacts").map(\.name)
+            XCTAssertTrue(columns.contains("tiktok_handle"))
+            XCTAssertTrue(columns.contains("linkedin_handle"))
+            XCTAssertTrue(columns.contains("fb_url"))
+            let contact = try Contact.fetchOne(db, key: 1)
+            XCTAssertEqual(contact?.fullName, "Existing contact")
+            XCTAssertEqual(contact?.fbUrl, "https://facebook.com/old.handle")
+        }
+    }
+
+    @MainActor
+    func testSocialHandleMutationDefersListRefreshAndUpdatesInspector() async throws {
+        let contact = try makeStoreContact("Social Contact")
+        let contactId = try XCTUnwrap(contact.id)
+        let store = CRMStore(databaseManager: dbManager)
+        store.selectContact(contactId)
+        for _ in 0..<100 where store.inspectorStore.contact == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let contactsBefore = store.allContacts
+        let revisionBefore = store.contactListRevision
+
+        XCTAssertTrue(store.setSocialHandle("https://www.tiktok.com/@clean.handle", for: .tiktok, to: contactId))
+        XCTAssertEqual(store.inspectorStore.contact?.tiktokHandle, "clean.handle")
+        XCTAssertEqual(store.allContacts, contactsBefore)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+
+        XCTAssertTrue(store.setSocialHandle(nil, for: .tiktok, to: contactId))
+        XCTAssertNil(store.inspectorStore.contact?.tiktokHandle)
+        XCTAssertEqual(store.contactListRevision, revisionBefore)
+        XCTAssertTrue(store.hasPendingListRefresh)
+    }
+
+    @MainActor
+    func testQuickCaptureStoresLinkedInInItsOwnField() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        try store.saveQuickCapture(
+            contactId: nil,
+            newName: "LinkedIn Capture",
+            handles: HudHandles(linkedin: "https://www.linkedin.com/in/ivan-petrov/", instagram: nil, telegram: nil, phone: nil),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [],
+            source: "manual"
+        )
+
+        let contact = try dbManager.dbWriter.read { db in
+            try Contact.filter(Column("full_name") == "LinkedIn Capture").fetchOne(db)
+        }
+        XCTAssertEqual(contact?.linkedinHandle, "ivan-petrov")
+        XCTAssertNil(contact?.fbUrl)
+    }
+
+    @MainActor
+    func testQuickCaptureRejectsSocialLinksFromAnotherPlatform() {
+        let store = CRMStore(databaseManager: dbManager)
+        XCTAssertThrowsError(
+            try store.saveQuickCapture(
+                contactId: nil,
+                newName: "Invalid Social Capture",
+                handles: HudHandles(linkedin: "https://vm.tiktok.com/share", instagram: nil, telegram: nil, phone: nil),
+                dossierFacts: nil,
+                suggestedStage: nil,
+                interactions: [],
+                source: "manual"
+            )
+        )
+    }
+
     // 2. Duplicate detection by last 9 phone digits (95% confidence) and auto-merge
     func testPhoneLastNineDigitsMatchAndAutoMerge() throws {
         let initialDraft = ContactDraft(

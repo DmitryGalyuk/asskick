@@ -10,6 +10,8 @@ struct ContactDraft {
     var waJid: String?
     var igHandle: String?
     var fbUrl: String?
+    var tiktokHandle: String?
+    var linkedinHandle: String?
     var ccClubId: String?
     var countryCode: String?
     var city: String?
@@ -32,6 +34,8 @@ struct ContactDraft {
         waJid: String? = nil,
         igHandle: String? = nil,
         fbUrl: String? = nil,
+        tiktokHandle: String? = nil,
+        linkedinHandle: String? = nil,
         ccClubId: String? = nil,
         countryCode: String? = nil,
         city: String? = nil,
@@ -56,6 +60,8 @@ struct ContactDraft {
         self.waJid = waJid
         self.igHandle = igHandle
         self.fbUrl = fbUrl
+        self.tiktokHandle = tiktokHandle
+        self.linkedinHandle = linkedinHandle
         self.ccClubId = ccClubId
         self.countryCode = countryCode
         self.city = city
@@ -210,11 +216,13 @@ final class DeduplicationService {
         let now = Int64(Date().timeIntervalSince1970)
         let newContact = Contact(
             fullName: draft.fullName.trimmingCharacters(in: .whitespacesAndNewlines),
-            tgUsername: Normalization.nilIfBlank(draft.tgUsername),
+            tgUsername: SocialHandleNormalizer.normalize(draft.tgUsername ?? "", for: .telegram),
             tgId: Normalization.nilIfBlank(draft.tgId),
             waJid: Normalization.nilIfBlank(draft.waJid),
-            igHandle: Normalization.nilIfBlank(draft.igHandle),
-            fbUrl: Normalization.nilIfBlank(draft.fbUrl),
+            igHandle: SocialHandleNormalizer.normalize(draft.igHandle ?? "", for: .instagram),
+            fbUrl: SocialHandleNormalizer.normalize(draft.fbUrl ?? "", for: .facebook),
+            tiktokHandle: SocialHandleNormalizer.normalize(draft.tiktokHandle ?? "", for: .tiktok),
+            linkedinHandle: SocialHandleNormalizer.normalize(draft.linkedinHandle ?? "", for: .linkedin),
             ccClubId: Normalization.nilIfBlank(draft.ccClubId),
             birthDay: draft.birthDay,
             birthMonth: draft.birthMonth,
@@ -253,11 +261,28 @@ final class DeduplicationService {
             return Normalization.nilIfBlank(incoming)
         }
 
-        updated.tgUsername = fillIfEmpty(updated.tgUsername, with: draft.tgUsername)
+        updated.tgUsername = fillIfEmpty(
+            updated.tgUsername,
+            with: SocialHandleNormalizer.normalize(draft.tgUsername ?? "", for: .telegram)
+        )
         updated.tgId = fillIfEmpty(updated.tgId, with: draft.tgId)
         updated.waJid = fillIfEmpty(updated.waJid, with: draft.waJid)
-        updated.igHandle = fillIfEmpty(updated.igHandle, with: draft.igHandle)
-        updated.fbUrl = fillIfEmpty(updated.fbUrl, with: draft.fbUrl)
+        updated.igHandle = fillIfEmpty(
+            updated.igHandle,
+            with: SocialHandleNormalizer.normalize(draft.igHandle ?? "", for: .instagram)
+        )
+        updated.fbUrl = fillIfEmpty(
+            updated.fbUrl,
+            with: SocialHandleNormalizer.normalize(draft.fbUrl ?? "", for: .facebook)
+        )
+        updated.tiktokHandle = fillIfEmpty(
+            updated.tiktokHandle,
+            with: SocialHandleNormalizer.normalize(draft.tiktokHandle ?? "", for: .tiktok)
+        )
+        updated.linkedinHandle = fillIfEmpty(
+            updated.linkedinHandle,
+            with: SocialHandleNormalizer.normalize(draft.linkedinHandle ?? "", for: .linkedin)
+        )
         updated.ccClubId = fillIfEmpty(updated.ccClubId, with: draft.ccClubId)
         updated.countryCode = fillIfEmpty(updated.countryCode, with: draft.countryCode?.uppercased())
         updated.city = fillIfEmpty(updated.city, with: draft.city)

@@ -13,6 +13,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
     var waJid: String?
     var igHandle: String?
     var fbUrl: String?
+    var tiktokHandle: String?
+    var linkedinHandle: String?
 
     var ccClubId: String?
     var ccRegistered: Bool
@@ -47,6 +49,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
         case waJid = "wa_jid"
         case igHandle = "ig_handle"
         case fbUrl = "fb_url"
+        case tiktokHandle = "tiktok_handle"
+        case linkedinHandle = "linkedin_handle"
         case ccClubId = "cc_club_id"
         case ccRegistered = "cc_registered"
         case ccUplineId = "cc_upline_id"
@@ -76,6 +80,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
         waJid: String? = nil,
         igHandle: String? = nil,
         fbUrl: String? = nil,
+        tiktokHandle: String? = nil,
+        linkedinHandle: String? = nil,
         ccClubId: String? = nil,
         ccRegistered: Bool = false,
         ccUplineId: String? = nil,
@@ -103,6 +109,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
         self.waJid = waJid
         self.igHandle = igHandle
         self.fbUrl = fbUrl
+        self.tiktokHandle = tiktokHandle
+        self.linkedinHandle = linkedinHandle
         self.ccClubId = ccClubId
         self.ccRegistered = ccRegistered
         self.ccUplineId = ccUplineId
@@ -126,6 +134,16 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
 
     mutating func didInsert(_ inserted: InsertionSuccess) {
         id = inserted.rowID
+    }
+
+    func socialHandle(for platform: SocialPlatform) -> String? {
+        switch platform {
+        case .telegram: return tgUsername
+        case .instagram: return igHandle
+        case .tiktok: return tiktokHandle
+        case .linkedin: return linkedinHandle
+        case .facebook: return fbUrl
+        }
     }
 }
 

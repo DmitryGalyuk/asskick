@@ -324,6 +324,47 @@ final class CRMStore {
         }
     }
 
+    @discardableResult
+    func setSocialHandle(_ rawValue: String?, for platform: SocialPlatform, to contactId: Int64) -> Bool {
+        let normalized: String?
+        if Normalization.nilIfBlank(rawValue) == nil {
+            normalized = nil
+        } else if let rawValue, let value = SocialHandleNormalizer.normalize(rawValue, for: platform) {
+            normalized = value
+        } else {
+            lastErrorMessage = "Не удалось распознать хендл \(platform.title)."
+            return false
+        }
+
+        do {
+            let saved = try databaseManager.dbWriter.write { db -> Contact in
+                guard var contact = try Contact.fetchOne(db, key: contactId) else {
+                    throw DatabaseError.invalidContactID
+                }
+                switch platform {
+                case .telegram:
+                    contact.tgUsername = normalized
+                case .instagram:
+                    contact.igHandle = normalized
+                case .tiktok:
+                    contact.tiktokHandle = normalized
+                case .linkedin:
+                    contact.linkedinHandle = normalized
+                case .facebook:
+                    contact.fbUrl = normalized
+                }
+                return try databaseManager.saveContact(contact, in: db)
+            }
+            handleContactListMutation(for: contactId)
+            inspectorStore.updateContact(saved)
+            inspectorStore.hasUnsavedContactChanges = false
+            return true
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
         do {
             _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId)
@@ -792,6 +833,9 @@ final class CRMStore {
         interactions: [HudInteractionDraft],
         source: String
     ) throws {
+        let telegramHandle = try Self.normalizedSocialInput(handles.telegram, for: .telegram)
+        let instagramHandle = try Self.normalizedSocialInput(handles.instagram, for: .instagram)
+        let linkedinHandle = try Self.normalizedSocialInput(handles.linkedin, for: .linkedin)
         let now = Int64(Date().timeIntervalSince1970)
         let savedContactId = try databaseManager.dbWriter.write { db -> Int64 in
             var contact: Contact
@@ -812,9 +856,9 @@ final class CRMStore {
                    existing.stage == .new {
                     existing.stage = suggestedStage
                 }
-                existing.tgUsername = Normalization.nilIfBlank(handles.telegram) ?? existing.tgUsername
-                existing.igHandle = Normalization.nilIfBlank(handles.instagram) ?? existing.igHandle
-                existing.fbUrl = Normalization.nilIfBlank(handles.linkedin) ?? existing.fbUrl
+                existing.tgUsername = telegramHandle ?? existing.tgUsername
+                existing.igHandle = instagramHandle ?? existing.igHandle
+                existing.linkedinHandle = linkedinHandle ?? existing.linkedinHandle
                 if let phone = handles.phone {
                     _ = try databaseManager.addPhone(phone, to: contactId, in: db)
                 }
@@ -823,9 +867,9 @@ final class CRMStore {
                 let name = Normalization.nilIfBlank(newName) ?? "Новый контакт"
                 contact = Contact(
                     fullName: name,
-                    tgUsername: handles.telegram,
-                    igHandle: handles.instagram,
-                    fbUrl: handles.linkedin,
+                    tgUsername: telegramHandle,
+                    igHandle: instagramHandle,
+                    linkedinHandle: linkedinHandle,
                     dossierSummary: dossierFacts,
                     stage: suggestedStage ?? .new,
                     createdAt: now,
@@ -889,6 +933,14 @@ final class CRMStore {
         formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd"
         return Int64((formatter.date(from: value) ?? Date()).timeIntervalSince1970)
+    }
+
+    private static func normalizedSocialInput(_ raw: String?, for platform: SocialPlatform) throws -> String? {
+        guard Normalization.nilIfBlank(raw) != nil else { return nil }
+        guard let raw, let normalized = SocialHandleNormalizer.normalize(raw, for: platform) else {
+            throw DatabaseError.invalidSocialHandle(platform.title)
+        }
+        return normalized
     }
 }
 
