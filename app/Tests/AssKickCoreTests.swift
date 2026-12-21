@@ -1300,6 +1300,116 @@ final class AssKickCoreTests: XCTestCase {
         }
     }
 
+    func testCountryCatalogSearchAndPhoneDetection() {
+        XCTAssertEqual(CountryCatalog.entry(for: "BY")?.nameRU, "Беларусь")
+        XCTAssertTrue(CountryCatalog.search("Польша").contains { $0.alpha2 == "PL" })
+        XCTAssertTrue(CountryCatalog.search("Poland").contains { $0.alpha2 == "PL" })
+        XCTAssertTrue(CountryCatalog.search("POL").contains { $0.alpha2 == "PL" })
+        XCTAssertTrue(CountryCatalog.search("+48").contains { $0.alpha2 == "PL" })
+        XCTAssertTrue(CountryCatalog.search("РБ").contains { $0.alpha2 == "BY" })
+        XCTAssertTrue(CountryCatalog.search("США").contains { $0.alpha2 == "US" })
+        XCTAssertTrue(CountryCatalog.search("UK").contains { $0.alpha2 == "GB" })
+        XCTAssertTrue(CountryCatalog.search("ОАЭ").contains { $0.alpha2 == "AE" })
+        XCTAssertEqual(CountryCatalog.normalize("POL"), "PL")
+        XCTAssertEqual(CountryCatalog.normalize("Польша"), "PL")
+
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "+48 500 123 456"), "PL")
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "00375291234567"), "BY")
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "+1 212 555 0100"), "US")
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "+44 20 7946 0958"), "GB")
+        XCTAssertNil(CountryCatalog.detectCountry(fromPhone: "+7"))
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "+7 701 123 4567"), "KZ")
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "+7 600 123 4567"), "KZ")
+        XCTAssertEqual(CountryCatalog.detectCountry(fromPhone: "+7 916 123 4567"), "RU")
+        XCTAssertNil(CountryCatalog.detectCountry(fromPhone: "500123456"))
+    }
+
+    func testCatalogRepeatedLookupsAreFast() {
+        var start = CFAbsoluteTimeGetCurrent()
+        for _ in 0..<100 {
+            _ = CountryCatalog.search("")
+            _ = CountryCatalog.entry(for: "BY")
+            _ = CountryCatalog.normalize("Польша")
+        }
+        let countryElapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        XCTAssertLessThan(countryElapsed, 100)
+
+        start = CFAbsoluteTimeGetCurrent()
+        for _ in 0..<100 {
+            _ = CityCatalog.search("", preferredCountry: nil, existingCities: [])
+            _ = CityCatalog.displayName(for: "Krakow", countryCode: "PL")
+            _ = CityCatalog.canonicalize("Kraków", countryCode: "PL")
+        }
+        let cityElapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        XCTAssertLessThan(cityElapsed, 100)
+    }
+
+    func testCityCatalogCanonicalizationAndFallback() {
+        for raw in ["Краков", "Krakow", "Kraków", "Cracow"] {
+            XCTAssertEqual(CityCatalog.canonicalize(raw, countryCode: nil).city, "Krakow")
+            XCTAssertEqual(CityCatalog.canonicalize(raw, countryCode: nil).country, "PL")
+        }
+        XCTAssertEqual(CityCatalog.canonicalize("Łódź", countryCode: nil).city, "Lodz")
+        XCTAssertEqual(CityCatalog.canonicalize("Lodz", countryCode: nil).city, "Lodz")
+        XCTAssertEqual(CityCatalog.canonicalize("Лодзь", countryCode: nil).city, "Lodz")
+
+        XCTAssertEqual(CityCatalog.canonicalize("Brest", countryCode: "BY").country, "BY")
+        XCTAssertEqual(CityCatalog.canonicalize("Brest", countryCode: "FR").country, "FR")
+        XCTAssertNil(CityCatalog.canonicalize("Brest", countryCode: nil).country)
+        XCTAssertEqual(CityCatalog.displayName(for: "Brest", countryCode: nil), "Brest")
+
+        let unknown = "My Custom City"
+        XCTAssertEqual(CityCatalog.canonicalize(unknown, countryCode: nil).city, unknown)
+        XCTAssertEqual(CityCatalog.displayName(for: unknown, countryCode: nil), unknown)
+    }
+
+    @MainActor
+    func testQuickCaptureCountryDetectionAndExistingCountryPreserved() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        try store.saveQuickCapture(
+            contactId: nil,
+            newName: "Phone Poland",
+            handles: HudHandles(linkedin: nil, instagram: nil, telegram: nil, phone: "+48 500 123 456"),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [],
+            source: "manual"
+        )
+        let poland = try dbManager.dbWriter.read { db in
+            try Contact.filter(Column("full_name") == "Phone Poland").fetchOne(db)
+        }
+        XCTAssertEqual(poland?.countryCode, "PL")
+
+        try store.saveQuickCapture(
+            contactId: nil,
+            newName: "Phone Kazakhstan",
+            handles: HudHandles(linkedin: nil, instagram: nil, telegram: nil, phone: "+77 701 123 4567"),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [],
+            source: "manual"
+        )
+        let kazakhstan = try dbManager.dbWriter.read { db in
+            try Contact.filter(Column("full_name") == "Phone Kazakhstan").fetchOne(db)
+        }
+        XCTAssertEqual(kazakhstan?.countryCode, "KZ")
+
+        let existing = try dbManager.saveContact(Contact(fullName: "Preserve Belarus", countryCode: "BY"))
+        try store.saveQuickCapture(
+            contactId: existing.id,
+            newName: nil,
+            handles: HudHandles(linkedin: nil, instagram: nil, telegram: nil, phone: "+48 500 123 456"),
+            dossierFacts: nil,
+            suggestedStage: nil,
+            interactions: [],
+            source: "manual"
+        )
+        let preserved = try dbManager.dbWriter.read { db in
+            try Contact.fetchOne(db, key: existing.id!)
+        }
+        XCTAssertEqual(preserved?.countryCode, "BY")
+    }
+
     private func makeStoreContact(_ name: String) throws -> Contact {
         try dbManager.saveContact(Contact(fullName: name))
     }

@@ -41,6 +41,14 @@ struct ContactListItem: Identifiable, Hashable, FetchableRecord, Sendable {
         updatedAt = row["updated_at"]
         tgUsername = row["tg_username"]
         let searchContent: String = row["search_content"]
-        searchBlob = SearchNormalizer.indexableText(from: searchContent)
+        var catalogContent = ""
+        if let countryCode,
+           let entry = CountryCatalog.entry(for: countryCode) {
+            catalogContent += " \(entry.alpha2) \(entry.alpha3) \(entry.nameRU) \(entry.nameEN) " + entry.aliases.joined(separator: " ")
+        }
+        if let city {
+            catalogContent += " \(CityCatalog.displayName(for: city, countryCode: countryCode)) \(city)"
+        }
+        searchBlob = SearchNormalizer.indexableText(from: searchContent + " " + catalogContent)
     }
 }

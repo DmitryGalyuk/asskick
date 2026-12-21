@@ -395,7 +395,19 @@ struct ContactsTableView: View {
         }
         return [FilterOption(value: .blank, title: "(Пусто)", count: blankCount)] +
             counts.keys.sorted().map { location in
-                FilterOption(value: .value(location), title: location, count: counts[location, default: 0])
+                let components = location.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                let countryCode = components.first
+                let cityName = components.count > 1 ? components.dropFirst().joined(separator: ", ") : nil
+                var title = location
+                if let countryCode, let entry = CountryCatalog.entry(for: countryCode) {
+                    title = entry.flag + " " + entry.nameRU
+                    if let cityName, !cityName.isEmpty {
+                        title += ", " + CityCatalog.displayName(for: cityName, countryCode: countryCode)
+                    }
+                } else if let cityName {
+                    title = CityCatalog.displayName(for: cityName, countryCode: nil)
+                }
+                return FilterOption(value: .value(location), title: title, count: counts[location, default: 0])
             }
     }
 

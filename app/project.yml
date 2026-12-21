@@ -20,6 +20,8 @@ targets:
       - path: Resources/sql
         buildPhase: resources
         type: folder
+      - path: Resources/cities.json
+        buildPhase: resources
     dependencies:
       - package: GRDB
         product: GRDB
@@ -41,6 +43,8 @@ targets:
       - path: Resources/sql
         buildPhase: resources
         type: folder
+      - path: Resources/cities.json
+        buildPhase: resources
     dependencies:
       - target: AssKickApp
       - package: GRDB

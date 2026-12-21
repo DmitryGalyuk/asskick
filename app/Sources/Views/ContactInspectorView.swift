@@ -392,11 +392,11 @@ private struct ContactDetailEditor: View {
                 HStack(spacing: 8) {
                     labeledField("Club ID", text: $ccClubId, placeholder: "ID")
                         .frame(maxWidth: .infinity)
-                    labeledField("Страна (код)", text: $countryCode, placeholder: "PL")
-                        .frame(width: 86)
+                    CountryPickerField(selection: $countryCode)
+                        .frame(width: 150)
                 }
 
-                labeledField("Город", text: $city, placeholder: "Город")
+                CityAutocompleteField(text: $city, countryCode: $countryCode)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("День рождения")
@@ -968,8 +968,13 @@ private struct ContactDetailEditor: View {
         updated.linkedinHandle = normalizedFormHandle(linkedinHandle, for: .linkedin, current: contact.linkedinHandle)
         updated.fbUrl = normalizedFormHandle(fbUrl, for: .facebook, current: contact.fbUrl)
         updated.ccClubId = Normalization.nilIfBlank(ccClubId)
-        updated.countryCode = Normalization.nilIfBlank(countryCode)?.uppercased()
-        updated.city = Normalization.nilIfBlank(city)
+        let normalizedCountry = CountryCatalog.normalize(countryCode)
+        let canonicalCity = CityCatalog.canonicalize(
+            Normalization.nilIfBlank(city) ?? "",
+            countryCode: normalizedCountry
+        )
+        updated.countryCode = normalizedCountry
+        updated.city = Normalization.nilIfBlank(canonicalCity.city)
         updated.birthDay = birthDay
         updated.birthMonth = birthMonth
         updated.birthYear = Int(birthYearText.trimmingCharacters(in: .whitespacesAndNewlines))

@@ -54,11 +54,9 @@ struct NewContactSheet: View {
                     .textFieldStyle(.roundedBorder)
 
                 HStack {
-                    TextField("Страна (код, PL)", text: $countryCode)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 130)
-                    TextField("Город", text: $city)
-                        .textFieldStyle(.roundedBorder)
+                    CountryPickerField(selection: $countryCode)
+                        .frame(width: 180)
+                    CityAutocompleteField(text: $city, countryCode: $countryCode)
                 }
 
                 Picker("Глубина отношений", selection: $relationshipLevel) {
@@ -135,6 +133,12 @@ struct NewContactSheet: View {
         .frame(width: 520)
         .onChange(of: fullName) { _, _ in refreshMatches() }
         .onChange(of: phone) { _, _ in refreshMatches() }
+        .onChange(of: phone) { _, newValue in
+            if countryCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let detected = CountryCatalog.detectCountry(fromPhone: newValue) {
+                countryCode = detected
+            }
+        }
         .onChange(of: tgUsername) { _, _ in refreshMatches() }
         .onChange(of: igHandle) { _, _ in refreshMatches() }
     }
@@ -205,7 +209,9 @@ struct NewContactSheet: View {
     }
 
     private var currentDraft: ContactDraft {
-        ContactDraft(
+        let normalizedCountry = CountryCatalog.normalize(countryCode)
+        let canonicalCity = CityCatalog.canonicalize(city, countryCode: normalizedCountry)
+        return ContactDraft(
             fullName: fullName,
             phone: phone,
             tgUsername: tgUsername,
@@ -213,8 +219,8 @@ struct NewContactSheet: View {
             fbUrl: fbUrl,
             tiktokHandle: tiktokHandle,
             linkedinHandle: linkedinHandle,
-            countryCode: countryCode,
-            city: city,
+            countryCode: normalizedCountry,
+            city: canonicalCity.city,
             birthDay: birthDay,
             birthMonth: birthMonth,
             birthYear: Int(birthYearText.trimmingCharacters(in: .whitespacesAndNewlines)),

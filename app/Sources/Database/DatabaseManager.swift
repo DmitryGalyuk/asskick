@@ -207,6 +207,18 @@ final class DatabaseManager {
                 for value in optionalStrings {
                     if let nonBlank = Normalization.nilIfBlank(value) {
                         parts.append(nonBlank)
+                        if value == contact.countryCode,
+                           let entry = CountryCatalog.entry(for: nonBlank) {
+                            parts.append(entry.nameRU)
+                            parts.append(entry.nameEN)
+                            parts.append(entry.alpha2)
+                            parts.append(entry.alpha3)
+                            parts.append(contentsOf: entry.aliases)
+                        }
+                        if value == contact.city,
+                           let city = Normalization.nilIfBlank(nonBlank) {
+                            parts.append(CityCatalog.displayName(for: city, countryCode: contact.countryCode))
+                        }
                     }
                 }
                 for phone in phones {

@@ -1,0 +1,5216 @@
+[
+  {
+    "country": "AD",
+    "en": "Andorra la Vella",
+    "ru": "Андора ла Веля",
+    "aliases": []
+  },
+  {
+    "country": "AE",
+    "en": "Abu Dhabi",
+    "ru": "Абу Даби",
+    "aliases": []
+  },
+  {
+    "country": "AE",
+    "en": "Dubai",
+    "ru": "Дубай",
+    "aliases": []
+  },
+  {
+    "country": "AE",
+    "en": "Sharjah",
+    "ru": "Шарджа",
+    "aliases": []
+  },
+  {
+    "country": "AF",
+    "en": "Kabul",
+    "ru": "Кабул",
+    "aliases": []
+  },
+  {
+    "country": "AG",
+    "en": "Saint John's",
+    "ru": "Сент-Джонс",
+    "aliases": [
+      "Saint John’s"
+    ]
+  },
+  {
+    "country": "AI",
+    "en": "The Valley",
+    "ru": "Вали",
+    "aliases": []
+  },
+  {
+    "country": "AL",
+    "en": "Tirana",
+    "ru": "Тиран хот",
+    "aliases": []
+  },
+  {
+    "country": "AM",
+    "en": "Yerevan",
+    "ru": "Ереван",
+    "aliases": []
+  },
+  {
+    "country": "AO",
+    "en": "Luanda",
+    "ru": "Луанда",
+    "aliases": []
+  },
+  {
+    "country": "AR",
+    "en": "Buenos Aires",
+    "ru": "Буенос Аирес",
+    "aliases": []
+  },
+  {
+    "country": "AR",
+    "en": "Cordoba",
+    "ru": "Кордава",
+    "aliases": []
+  },
+  {
+    "country": "AS",
+    "en": "Pago Pago",
+    "ru": "Пага-Пага",
+    "aliases": []
+  },
+  {
+    "country": "AT",
+    "en": "Vienna",
+    "ru": "Беч",
+    "aliases": []
+  },
+  {
+    "country": "AU",
+    "en": "Adelaide",
+    "ru": "Аделаида",
+    "aliases": []
+  },
+  {
+    "country": "AU",
+    "en": "Brisbane",
+    "ru": "Бризбейн",
+    "aliases": []
+  },
+  {
+    "country": "AU",
+    "en": "Canberra",
+    "ru": "Канбера",
+    "aliases": []
+  },
+  {
+    "country": "AU",
+    "en": "Melbourne",
+    "ru": "Мелбурн",
+    "aliases": []
+  },
+  {
+    "country": "AU",
+    "en": "Perth",
+    "ru": "Перт",
+    "aliases": []
+  },
+  {
+    "country": "AU",
+    "en": "Sydney",
+    "ru": "Сиднеи",
+    "aliases": []
+  },
+  {
+    "country": "AW",
+    "en": "Oranjestad",
+    "ru": "Араньестад",
+    "aliases": []
+  },
+  {
+    "country": "AX",
+    "en": "Mariehamn",
+    "ru": "Мариехамн",
+    "aliases": []
+  },
+  {
+    "country": "AZ",
+    "en": "Baku",
+    "ru": "Баку",
+    "aliases": []
+  },
+  {
+    "country": "BA",
+    "en": "Sarajevo",
+    "ru": "Сараева",
+    "aliases": []
+  },
+  {
+    "country": "BB",
+    "en": "Bridgetown",
+    "ru": "Бриджтаун",
+    "aliases": []
+  },
+  {
+    "country": "BD",
+    "en": "Chattogram",
+    "ru": "Чаттограм",
+    "aliases": []
+  },
+  {
+    "country": "BD",
+    "en": "Dhaka",
+    "ru": "Даака",
+    "aliases": []
+  },
+  {
+    "country": "BD",
+    "en": "Gazipur",
+    "ru": "Газипур",
+    "aliases": []
+  },
+  {
+    "country": "BD",
+    "en": "Khulna",
+    "ru": "Кулна",
+    "aliases": []
+  },
+  {
+    "country": "BD",
+    "en": "Rangpur",
+    "ru": "Рангпур",
+    "aliases": []
+  },
+  {
+    "country": "BE",
+    "en": "Brussels",
+    "ru": "Брисел",
+    "aliases": []
+  },
+  {
+    "country": "BF",
+    "en": "Ouagadougou",
+    "ru": "Уагадугу",
+    "aliases": []
+  },
+  {
+    "country": "BG",
+    "en": "Burgas",
+    "ru": "Бургас",
+    "aliases": []
+  },
+  {
+    "country": "BG",
+    "en": "Sofia",
+    "ru": "Софи",
+    "aliases": []
+  },
+  {
+    "country": "BH",
+    "en": "Manama",
+    "ru": "Манама",
+    "aliases": []
+  },
+  {
+    "country": "BI",
+    "en": "Gitega",
+    "ru": "Гитеге",
+    "aliases": []
+  },
+  {
+    "country": "BJ",
+    "en": "Porto-Novo",
+    "ru": "Порта-Нова",
+    "aliases": []
+  },
+  {
+    "country": "BL",
+    "en": "Gustavia",
+    "ru": "Густави",
+    "aliases": []
+  },
+  {
+    "country": "BM",
+    "en": "Hamilton",
+    "ru": "Гамильтон",
+    "aliases": []
+  },
+  {
+    "country": "BN",
+    "en": "Bandar Seri Begawan",
+    "ru": "Бандар Сери Бегаван",
+    "aliases": []
+  },
+  {
+    "country": "BO",
+    "en": "La Paz",
+    "ru": "Ла Паз",
+    "aliases": []
+  },
+  {
+    "country": "BO",
+    "en": "Santa Cruz de la Sierra",
+    "ru": "Санта-Крус-де-ла-Сиерра",
+    "aliases": []
+  },
+  {
+    "country": "BO",
+    "en": "Sucre",
+    "ru": "Иёлоти Сукре",
+    "aliases": []
+  },
+  {
+    "country": "BQ",
+    "en": "Kralendijk",
+    "ru": "Кралендайк",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Belem",
+    "ru": "Белем",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Belo Horizonte",
+    "ru": "Бело Оризонте",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Brasilia",
+    "ru": "Бразилиа",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Campinas",
+    "ru": "Кампинас",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Curitiba",
+    "ru": "Коуритиба",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Fortaleza",
+    "ru": "Фарталеза",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Goiania",
+    "ru": "Гойас",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Guarulhos",
+    "ru": "Гуарульюс",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Maceio",
+    "ru": "Масейо",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Manaus",
+    "ru": "Манаус",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Porto Alegre",
+    "ru": "Порто Алегре",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Recife",
+    "ru": "Ресифе",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Rio de Janeiro",
+    "ru": "Рио де Жанеиро",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Salvador",
+    "ru": "Салвадор",
+    "aliases": []
+  },
+  {
+    "country": "BR",
+    "en": "Sao Paulo",
+    "ru": "Сан Пауло",
+    "aliases": []
+  },
+  {
+    "country": "BS",
+    "en": "Nassau",
+    "ru": "Насау",
+    "aliases": []
+  },
+  {
+    "country": "BT",
+    "en": "Thimphu",
+    "ru": "Тимбу",
+    "aliases": []
+  },
+  {
+    "country": "BW",
+    "en": "Gaborone",
+    "ru": "Габаронэ",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Baranovichi",
+    "ru": "Барановичи",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Barysaw",
+    "ru": "Борисов",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Bobruysk",
+    "ru": "Бабруйск",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Brest",
+    "ru": "Брест",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Gomel",
+    "ru": "Гомель",
+    "aliases": [
+      "Homyel'"
+    ]
+  },
+  {
+    "country": "BY",
+    "en": "Grodno",
+    "ru": "Гродно",
+    "aliases": [
+      "Hrodna"
+    ]
+  },
+  {
+    "country": "BY",
+    "en": "Horad Zhodzina",
+    "ru": "Жодино",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Kobryn",
+    "ru": "Кобрин",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Lida",
+    "ru": "Лида",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Maladziecna",
+    "ru": "Маладзечна",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Mazyr",
+    "ru": "Мазыр",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Minsk",
+    "ru": "Минск",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Mogilev",
+    "ru": "Могилёв",
+    "aliases": [
+      "Mahilioŭ"
+    ]
+  },
+  {
+    "country": "BY",
+    "en": "Novopolotsk",
+    "ru": "Наваполацк",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Orsha",
+    "ru": "Орша",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Pinsk",
+    "ru": "Пинск",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Polotsk",
+    "ru": "Полоцк",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Rechytsa",
+    "ru": "Речица",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Slutsk",
+    "ru": "Слуцк",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Soligorsk",
+    "ru": "Салигорск",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Svetlogorsk",
+    "ru": "Светлагорск",
+    "aliases": []
+  },
+  {
+    "country": "BY",
+    "en": "Vitebsk",
+    "ru": "Витебск",
+    "aliases": [
+      "Viciebsk"
+    ]
+  },
+  {
+    "country": "BY",
+    "en": "Zhlobin",
+    "ru": "Жлобин",
+    "aliases": []
+  },
+  {
+    "country": "BZ",
+    "en": "Belmopan",
+    "ru": "Белмопан",
+    "aliases": []
+  },
+  {
+    "country": "CA",
+    "en": "Calgary",
+    "ru": "Калгари",
+    "aliases": []
+  },
+  {
+    "country": "CA",
+    "en": "Edmonton",
+    "ru": "Едмонтон",
+    "aliases": []
+  },
+  {
+    "country": "CA",
+    "en": "Montreal",
+    "ru": "Манрэаль",
+    "aliases": []
+  },
+  {
+    "country": "CA",
+    "en": "Ottawa",
+    "ru": "Атава",
+    "aliases": []
+  },
+  {
+    "country": "CA",
+    "en": "Toronto",
+    "ru": "Таронта",
+    "aliases": []
+  },
+  {
+    "country": "CC",
+    "en": "West Island",
+    "ru": "West Island",
+    "aliases": []
+  },
+  {
+    "country": "CD",
+    "en": "Kananga",
+    "ru": "Канага",
+    "aliases": []
+  },
+  {
+    "country": "CD",
+    "en": "Kinshasa",
+    "ru": "Киншаса",
+    "aliases": []
+  },
+  {
+    "country": "CD",
+    "en": "Kisangani",
+    "ru": "Кисангани",
+    "aliases": []
+  },
+  {
+    "country": "CD",
+    "en": "Lubumbashi",
+    "ru": "Лубумбаши",
+    "aliases": []
+  },
+  {
+    "country": "CD",
+    "en": "Mbuji-Mayi",
+    "ru": "Мбужи-Майи",
+    "aliases": []
+  },
+  {
+    "country": "CF",
+    "en": "Bangui",
+    "ru": "Банги",
+    "aliases": []
+  },
+  {
+    "country": "CG",
+    "en": "Brazzaville",
+    "ru": "Бразавил",
+    "aliases": []
+  },
+  {
+    "country": "CG",
+    "en": "Pointe-Noire",
+    "ru": "Пуэнт-Нуар",
+    "aliases": []
+  },
+  {
+    "country": "CH",
+    "en": "Bern",
+    "ru": "Берн",
+    "aliases": []
+  },
+  {
+    "country": "CI",
+    "en": "Abidjan",
+    "ru": "Абиджан",
+    "aliases": []
+  },
+  {
+    "country": "CI",
+    "en": "Abobo",
+    "ru": "Абобо",
+    "aliases": []
+  },
+  {
+    "country": "CI",
+    "en": "Yamoussoukro",
+    "ru": "Ямусукра",
+    "aliases": []
+  },
+  {
+    "country": "CK",
+    "en": "Avarua",
+    "ru": "Аваруа",
+    "aliases": []
+  },
+  {
+    "country": "CL",
+    "en": "Santiago",
+    "ru": "Сантьяго",
+    "aliases": []
+  },
+  {
+    "country": "CM",
+    "en": "Douala",
+    "ru": "Дуала",
+    "aliases": []
+  },
+  {
+    "country": "CM",
+    "en": "Yaounde",
+    "ru": "Яунде",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Anshan",
+    "ru": "Аншан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Anyang",
+    "ru": "Аньян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Bao'an",
+    "ru": "Баоань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Baoding",
+    "ru": "Баодин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Baoji",
+    "ru": "Баоцзи",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Baoshan",
+    "ru": "Баошан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Baotou",
+    "ru": "Баотоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Bayan Nur",
+    "ru": "Баян Нур",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Bazhong",
+    "ru": "Бачжун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Beijing",
+    "ru": "Бээжин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Bijie",
+    "ru": "Бицзе",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Bozhou",
+    "ru": "Бочжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Changchun",
+    "ru": "Чангчуен",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Changde",
+    "ru": "Чангде",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Changsha",
+    "ru": "Чангша",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Changshu",
+    "ru": "Чаншу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Changzhi",
+    "ru": "Чанджъ",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Changzhou",
+    "ru": "Чанджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Chaozhou",
+    "ru": "Чаочжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Chengdu",
+    "ru": "Чэнду",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Chengtangcun",
+    "ru": "Тэнчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Chongqing",
+    "ru": "Чунгкинг",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Cixi",
+    "ru": "Цыси",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Dalian",
+    "ru": "Далянь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Daqing",
+    "ru": "Дацин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Datong",
+    "ru": "Датун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Dazhou",
+    "ru": "Дачжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Dongguan",
+    "ru": "Донггуан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Fengxiang",
+    "ru": "Фэнсян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Foshan",
+    "ru": "Фошан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Fushun",
+    "ru": "Фушун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Fuyang",
+    "ru": "Фуян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Fuzhou",
+    "ru": "Фуджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Ganzhou",
+    "ru": "Ганьчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Guangzhou",
+    "ru": "Гуанджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Guankou",
+    "ru": "Лиуянг",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Guigang",
+    "ru": "Гуйган",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Guilin",
+    "ru": "Гуейлин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Guiyang",
+    "ru": "Гуейян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Haikou",
+    "ru": "Хайкоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Handan",
+    "ru": "Хандан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Hangzhou",
+    "ru": "Ханджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Hanzhong",
+    "ru": "Ханьчжун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Harbin",
+    "ru": "Харбин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Hefei",
+    "ru": "Хефей",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Hengyang",
+    "ru": "Хънян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Heshan",
+    "ru": "Иян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Heze",
+    "ru": "Хеце",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Hezhou",
+    "ru": "Хэчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Hohhot",
+    "ru": "Хох хот",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Huai'an",
+    "ru": "Хуайань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Huaibei",
+    "ru": "Хуайбей",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Huainan",
+    "ru": "Хуайнань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Huizhou",
+    "ru": "Хойчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Huzhou",
+    "ru": "Хучжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jiading",
+    "ru": "Цзядин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jiangmen",
+    "ru": "Дзянмън",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jiangyin",
+    "ru": "Цзянъинь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jiaxing",
+    "ru": "Дзясин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jieyang",
+    "ru": "Цзеян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jilin",
+    "ru": "Гирин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jinan",
+    "ru": "Дзинан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jingzhou",
+    "ru": "Дзинджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jinhua",
+    "ru": "Цзиньхуа",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jining",
+    "ru": "Цзинин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jinjiang",
+    "ru": "Цзиньцзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jinzhong",
+    "ru": "Цзиньчжун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jinzhou",
+    "ru": "Цзиньчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Jiujiang",
+    "ru": "Дзюдзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Kaifeng",
+    "ru": "Кайфен",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Kunming",
+    "ru": "Куенминг",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Kunshan",
+    "ru": "Куншан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Lanzhou",
+    "ru": "Ланджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Lianjiang",
+    "ru": "Ляньцзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Lianyungang",
+    "ru": "Ляньюньган",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Liaocheng",
+    "ru": "Ляочэн",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Linyi",
+    "ru": "Линьи",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Liupanshui",
+    "ru": "Люпаньшуй",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Liuzhou",
+    "ru": "Лючжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Longyan",
+    "ru": "Лунъянь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Lu'an",
+    "ru": "Луань",
+    "aliases": [
+      "Lu’an"
+    ]
+  },
+  {
+    "country": "CN",
+    "en": "Lueliang",
+    "ru": "Люйлян",
+    "aliases": [
+      "Lüliang"
+    ]
+  },
+  {
+    "country": "CN",
+    "en": "Luohe",
+    "ru": "Лохэ",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Luoyang",
+    "ru": "Лаян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Maoming",
+    "ru": "Маомин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Meishan",
+    "ru": "Мэйшань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Mianyang",
+    "ru": "Миенян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Minhang",
+    "ru": "Минхан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Nanchang",
+    "ru": "Нанчан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Nanchong",
+    "ru": "Нанчунг",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Nanjing",
+    "ru": "Нанкин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Nanning",
+    "ru": "Нанин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Nantong",
+    "ru": "Нантун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Nanyang",
+    "ru": "Наньян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Neijiang",
+    "ru": "Нэйцзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Ningbo",
+    "ru": "Нинбо",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Ordos",
+    "ru": "Ордос",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Panjin",
+    "ru": "Паньцзинь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Pudong",
+    "ru": "Пудун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Puning",
+    "ru": "Пунин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Putian",
+    "ru": "Путянь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Putuo",
+    "ru": "Путуо",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Puyang",
+    "ru": "Пуян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Qingdao",
+    "ru": "Циндао",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Qingpu",
+    "ru": "Цинпу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Qingyang",
+    "ru": "Цинъян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Qingyuan",
+    "ru": "Цинъюань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Qinzhou",
+    "ru": "Циньчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Quanzhou",
+    "ru": "Цюаньчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Qujing",
+    "ru": "Цюйцзин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Rui'an",
+    "ru": "Жуйань",
+    "aliases": [
+      "Rui’an"
+    ]
+  },
+  {
+    "country": "CN",
+    "en": "Sanya",
+    "ru": "Санья",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shanghai",
+    "ru": "Шанхай",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shangqiu",
+    "ru": "Шанциу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shangrao",
+    "ru": "Шангжао",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shantou",
+    "ru": "Шантоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shaoguan",
+    "ru": "Шаогуан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shaoxing",
+    "ru": "Шаосин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shenyang",
+    "ru": "Шеньян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shenzhen",
+    "ru": "Шеньчжень",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shijiazhuang",
+    "ru": "Шижяжуан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Shiyan",
+    "ru": "Шиянь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Songjiang",
+    "ru": "Сунцзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Suqian",
+    "ru": "Суцянь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Suzhou",
+    "ru": "Суджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Tai'an",
+    "ru": "Тайань",
+    "aliases": [
+      "Tai’an"
+    ]
+  },
+  {
+    "country": "CN",
+    "en": "Taiyuan",
+    "ru": "Тайюань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Taizhou",
+    "ru": "Тайджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Tangshan",
+    "ru": "Тангшан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Tianjin",
+    "ru": "Тиендзин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Tianshui",
+    "ru": "Тяньшуй",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "UEruemqi",
+    "ru": "Урумчи",
+    "aliases": [
+      "Ürümqi"
+    ]
+  },
+  {
+    "country": "CN",
+    "en": "Wanzhou",
+    "ru": "Ванжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Weifang",
+    "ru": "Вейфан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Weinan",
+    "ru": "Вэйнань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Wenzhou",
+    "ru": "Веньчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Wuhan",
+    "ru": "Вухан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Wuhu",
+    "ru": "Вуху",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Wuwei",
+    "ru": "Увэй",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Wuxi",
+    "ru": "Вуси",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Wuzhong",
+    "ru": "Учжун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xi'an",
+    "ru": "Сиань",
+    "aliases": [
+      "Xi’an"
+    ]
+  },
+  {
+    "country": "CN",
+    "en": "Xiamen",
+    "ru": "Сямень",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xiangyang",
+    "ru": "Сян'ян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xianyang",
+    "ru": "Саньян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xining",
+    "ru": "Синиин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xinxiang",
+    "ru": "Синьсян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xinyang",
+    "ru": "Цзинань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xinyi",
+    "ru": "Синьи",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xuchang",
+    "ru": "Сюйчан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xuhui",
+    "ru": "Сухуй",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Xuzhou",
+    "ru": "Сюйчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yancheng",
+    "ru": "Йенчън",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yangjiang",
+    "ru": "Янцзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yangpu",
+    "ru": "Янпу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yangzhou",
+    "ru": "Янджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yantai",
+    "ru": "Янтай",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yichang",
+    "ru": "Ичан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yichun",
+    "ru": "Ичунь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yinchuan",
+    "ru": "Инчуан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yishui",
+    "ru": "Ишуй",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yiwu",
+    "ru": "Иу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yixing",
+    "ru": "Исин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yongzhou",
+    "ru": "Юнчжоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yulin",
+    "ru": "Юйлинь",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Yunfu",
+    "ru": "Юньфу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zaozhuang",
+    "ru": "Цзаочжуан",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhangjiagang",
+    "ru": "Чжанцзяган",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhanjiang",
+    "ru": "Чжаньцзян",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhaoqing",
+    "ru": "Чжаоцин",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhengzhou",
+    "ru": "Джънджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhongshan",
+    "ru": "Чжуншань",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhongwei",
+    "ru": "Чжунвэй",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhu Cheng City",
+    "ru": "Чжучэн",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhuhai",
+    "ru": "Джухай",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zhuzhou",
+    "ru": "Джуджоу",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zibo",
+    "ru": "Дзъбо",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zigong",
+    "ru": "Дзъгун",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zoucheng",
+    "ru": "Цзоучен",
+    "aliases": []
+  },
+  {
+    "country": "CN",
+    "en": "Zunyi",
+    "ru": "Цзуньи",
+    "aliases": []
+  },
+  {
+    "country": "CO",
+    "en": "Barranquilla",
+    "ru": "Баранкиля",
+    "aliases": []
+  },
+  {
+    "country": "CO",
+    "en": "Bogota",
+    "ru": "Багата",
+    "aliases": []
+  },
+  {
+    "country": "CO",
+    "en": "Cali",
+    "ru": "Кали",
+    "aliases": []
+  },
+  {
+    "country": "CO",
+    "en": "Medellin",
+    "ru": "Меделин",
+    "aliases": []
+  },
+  {
+    "country": "CR",
+    "en": "San Jose",
+    "ru": "Сан Хозе",
+    "aliases": []
+  },
+  {
+    "country": "CU",
+    "en": "Havana",
+    "ru": "Гавана",
+    "aliases": []
+  },
+  {
+    "country": "CV",
+    "en": "Praia",
+    "ru": "Прая",
+    "aliases": []
+  },
+  {
+    "country": "CW",
+    "en": "Willemstad",
+    "ru": "Вилемстад",
+    "aliases": []
+  },
+  {
+    "country": "CX",
+    "en": "Flying Fish Cove",
+    "ru": "Флаинг Фиш Коув",
+    "aliases": []
+  },
+  {
+    "country": "CY",
+    "en": "Nicosia",
+    "ru": "Лефкоша",
+    "aliases": []
+  },
+  {
+    "country": "CZ",
+    "en": "Prague",
+    "ru": "Прага",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Augsburg",
+    "ru": "Аугзбург",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Berlin",
+    "ru": "Берлин",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Bielefeld",
+    "ru": "Билефелд",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Bochum",
+    "ru": "Бохум",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Bonn",
+    "ru": "Бон",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Bremen",
+    "ru": "Бремен",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Dortmund",
+    "ru": "Дортмунд",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Dresden",
+    "ru": "Дрезден",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Duesseldorf",
+    "ru": "Дзюсельдорф",
+    "aliases": [
+      "Düsseldorf"
+    ]
+  },
+  {
+    "country": "DE",
+    "en": "Duisburg",
+    "ru": "Дуизбург",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Essen",
+    "ru": "Есен",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Frankfurt am Main",
+    "ru": "Франкфурт",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Hamburg",
+    "ru": "Гамбург",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Hannover",
+    "ru": "Ганновер",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Homburg",
+    "ru": "Хомбург",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Koeln",
+    "ru": "Келн",
+    "aliases": [
+      "Köln"
+    ]
+  },
+  {
+    "country": "DE",
+    "en": "Leipzig",
+    "ru": "Лайпциг",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Mannheim",
+    "ru": "Мангейм",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Muenster",
+    "ru": "Минстер",
+    "aliases": [
+      "Münster"
+    ]
+  },
+  {
+    "country": "DE",
+    "en": "Munich",
+    "ru": "Минхен",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Nuremberg",
+    "ru": "Нирнберг",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Stuttgart",
+    "ru": "Штутгарт",
+    "aliases": []
+  },
+  {
+    "country": "DE",
+    "en": "Wuppertal",
+    "ru": "Вупертал",
+    "aliases": []
+  },
+  {
+    "country": "DJ",
+    "en": "Djibouti",
+    "ru": "Джибути",
+    "aliases": []
+  },
+  {
+    "country": "DK",
+    "en": "Copenhagen",
+    "ru": "Капэнгаген",
+    "aliases": []
+  },
+  {
+    "country": "DM",
+    "en": "Roseau",
+    "ru": "Разо",
+    "aliases": []
+  },
+  {
+    "country": "DO",
+    "en": "Santiago de los Caballeros",
+    "ru": "Сантьяго-де-лос-Кабальерос",
+    "aliases": []
+  },
+  {
+    "country": "DO",
+    "en": "Santo Domingo",
+    "ru": "Санто Доминго",
+    "aliases": []
+  },
+  {
+    "country": "DZ",
+    "en": "Algiers",
+    "ru": "Алжир",
+    "aliases": []
+  },
+  {
+    "country": "EC",
+    "en": "Guayaquil",
+    "ru": "Гуаякил",
+    "aliases": []
+  },
+  {
+    "country": "EC",
+    "en": "Quito",
+    "ru": "Кито",
+    "aliases": []
+  },
+  {
+    "country": "EE",
+    "en": "Narva",
+    "ru": "Наарва",
+    "aliases": []
+  },
+  {
+    "country": "EE",
+    "en": "Tallinn",
+    "ru": "Таллин",
+    "aliases": []
+  },
+  {
+    "country": "EE",
+    "en": "Tartu",
+    "ru": "Тарту",
+    "aliases": []
+  },
+  {
+    "country": "EG",
+    "en": "Alexandria",
+    "ru": "Александрий",
+    "aliases": []
+  },
+  {
+    "country": "EG",
+    "en": "Cairo",
+    "ru": "Каир",
+    "aliases": []
+  },
+  {
+    "country": "EG",
+    "en": "Giza",
+    "ru": "Гиза",
+    "aliases": []
+  },
+  {
+    "country": "EG",
+    "en": "Shubra al Khaymah",
+    "ru": "Шубра-Эль-Хейма",
+    "aliases": []
+  },
+  {
+    "country": "ER",
+    "en": "Asmara",
+    "ru": "Асмара",
+    "aliases": []
+  },
+  {
+    "country": "ES",
+    "en": "Barcelona",
+    "ru": "Барселон",
+    "aliases": []
+  },
+  {
+    "country": "ES",
+    "en": "Madrid",
+    "ru": "Мадрид",
+    "aliases": []
+  },
+  {
+    "country": "ES",
+    "en": "Malaga",
+    "ru": "Малага",
+    "aliases": []
+  },
+  {
+    "country": "ET",
+    "en": "Addis Ababa",
+    "ru": "Аддис-Абеба",
+    "aliases": []
+  },
+  {
+    "country": "FI",
+    "en": "Helsinki",
+    "ru": "Хелзинки",
+    "aliases": []
+  },
+  {
+    "country": "FJ",
+    "en": "Suva",
+    "ru": "Сува",
+    "aliases": []
+  },
+  {
+    "country": "FK",
+    "en": "Stanley",
+    "ru": "Порт Стенли",
+    "aliases": []
+  },
+  {
+    "country": "FM",
+    "en": "Palikir",
+    "ru": "Паликир",
+    "aliases": []
+  },
+  {
+    "country": "FO",
+    "en": "Torshavn",
+    "ru": "Торсгавн",
+    "aliases": []
+  },
+  {
+    "country": "FR",
+    "en": "Paris",
+    "ru": "Париж",
+    "aliases": []
+  },
+  {
+    "country": "GA",
+    "en": "Libreville",
+    "ru": "Либрвил",
+    "aliases": []
+  },
+  {
+    "country": "GB",
+    "en": "Birmingham",
+    "ru": "Бирмингам",
+    "aliases": []
+  },
+  {
+    "country": "GB",
+    "en": "London",
+    "ru": "Лондон",
+    "aliases": []
+  },
+  {
+    "country": "GD",
+    "en": "Saint George's",
+    "ru": "Сент-Джоржес",
+    "aliases": []
+  },
+  {
+    "country": "GE",
+    "en": "Batumi",
+    "ru": "Батуми",
+    "aliases": []
+  },
+  {
+    "country": "GE",
+    "en": "Kutaisi",
+    "ru": "Кутаиси",
+    "aliases": []
+  },
+  {
+    "country": "GE",
+    "en": "Rustavi",
+    "ru": "Рустави",
+    "aliases": []
+  },
+  {
+    "country": "GE",
+    "en": "Sokhumi",
+    "ru": "Сухум",
+    "aliases": []
+  },
+  {
+    "country": "GE",
+    "en": "Tbilisi",
+    "ru": "Тбилиси",
+    "aliases": []
+  },
+  {
+    "country": "GF",
+    "en": "Cayenne",
+    "ru": "Каена",
+    "aliases": []
+  },
+  {
+    "country": "GG",
+    "en": "Saint Peter Port",
+    "ru": "Сейнт Питър Порт",
+    "aliases": []
+  },
+  {
+    "country": "GH",
+    "en": "Accra",
+    "ru": "Аккра",
+    "aliases": []
+  },
+  {
+    "country": "GH",
+    "en": "Kumasi",
+    "ru": "Кумаси",
+    "aliases": []
+  },
+  {
+    "country": "GI",
+    "en": "Gibraltar",
+    "ru": "Гибралтар",
+    "aliases": []
+  },
+  {
+    "country": "GL",
+    "en": "Nuuk",
+    "ru": "Нук",
+    "aliases": []
+  },
+  {
+    "country": "GM",
+    "en": "Banjul",
+    "ru": "Банджул",
+    "aliases": []
+  },
+  {
+    "country": "GN",
+    "en": "Camayenne",
+    "ru": "Камаенне",
+    "aliases": []
+  },
+  {
+    "country": "GN",
+    "en": "Conakry",
+    "ru": "Конакри",
+    "aliases": []
+  },
+  {
+    "country": "GP",
+    "en": "Basse-Terre",
+    "ru": "Бас Тер",
+    "aliases": []
+  },
+  {
+    "country": "GQ",
+    "en": "Ciudad de la Paz",
+    "ru": "Сиудад де ла Пас",
+    "aliases": []
+  },
+  {
+    "country": "GR",
+    "en": "Athens",
+    "ru": "Атина",
+    "aliases": []
+  },
+  {
+    "country": "GS",
+    "en": "Grytviken",
+    "ru": "Грутвикен",
+    "aliases": []
+  },
+  {
+    "country": "GT",
+    "en": "Guatemala City",
+    "ru": "Гватемала",
+    "aliases": []
+  },
+  {
+    "country": "GU",
+    "en": "Hagatna",
+    "ru": "Вёска Аганья",
+    "aliases": []
+  },
+  {
+    "country": "GW",
+    "en": "Bissau",
+    "ru": "Бисао",
+    "aliases": []
+  },
+  {
+    "country": "GY",
+    "en": "Georgetown",
+    "ru": "Джорджтаун",
+    "aliases": []
+  },
+  {
+    "country": "HK",
+    "en": "Hong Kong",
+    "ru": "Ганконг",
+    "aliases": []
+  },
+  {
+    "country": "HN",
+    "en": "Tegucigalpa",
+    "ru": "Тегусигалпа",
+    "aliases": []
+  },
+  {
+    "country": "HR",
+    "en": "Zagreb",
+    "ru": "Заграб",
+    "aliases": []
+  },
+  {
+    "country": "HT",
+    "en": "Port-au-Prince",
+    "ru": "Порт о Пренс",
+    "aliases": []
+  },
+  {
+    "country": "HU",
+    "en": "Budapest",
+    "ru": "Будапешт",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Bandar Lampung",
+    "ru": "Бандар-Лампунг",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Bandung",
+    "ru": "Бандунг",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Batam",
+    "ru": "Батам",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Bekasi",
+    "ru": "Бекаси",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Bogor",
+    "ru": "Богор",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Depok",
+    "ru": "Депок",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Jakarta",
+    "ru": "Джакарта",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Jepara",
+    "ru": "Джепара",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Makassar",
+    "ru": "Макассар",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Medan",
+    "ru": "Медан",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Palembang",
+    "ru": "Палембанг",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Pekanbaru",
+    "ru": "Пеканбару",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Semarang",
+    "ru": "Семаранг",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "South Tangerang",
+    "ru": "Тангеранг-Селатан",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Surabaya",
+    "ru": "Сурабайа",
+    "aliases": []
+  },
+  {
+    "country": "ID",
+    "en": "Tangerang",
+    "ru": "Тангеранг",
+    "aliases": []
+  },
+  {
+    "country": "IE",
+    "en": "Dublin",
+    "ru": "Даблин",
+    "aliases": []
+  },
+  {
+    "country": "IM",
+    "en": "Douglas",
+    "ru": "Даглас",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Agra",
+    "ru": "Агра",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Ahmedabad",
+    "ru": "Ахмадабад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Amritsar",
+    "ru": "Амритсар",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Aurangabad",
+    "ru": "Аурангабад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Bengaluru",
+    "ru": "Бангалор",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Bhopal",
+    "ru": "Бопал",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Chennai",
+    "ru": "Ченай",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Coimbatore",
+    "ru": "Коимбатор",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Delhi",
+    "ru": "Дели",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Dhanbad",
+    "ru": "Дханбад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Dombivali",
+    "ru": "Домбивли",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Faridabad",
+    "ru": "Фаридабад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Ghaziabad",
+    "ru": "Газиабад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Gwalior",
+    "ru": "Гвалиор",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Howrah",
+    "ru": "Хаора",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Hyderabad",
+    "ru": "Хайдарабад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Indore",
+    "ru": "Индаур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Jabalpur",
+    "ru": "Джабалпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Jaipur",
+    "ru": "Джайпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Jamshedpur",
+    "ru": "Джамшедпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Jodhpur",
+    "ru": "Джодхпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Kallakurichi",
+    "ru": "Каллакурикхи",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Kalyan",
+    "ru": "Кальян",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Kanpur",
+    "ru": "Канпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Kolkata",
+    "ru": "Калькута",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Kota",
+    "ru": "Кота",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Lucknow",
+    "ru": "Лакнау",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Ludhiana",
+    "ru": "Лудхияна",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Madurai",
+    "ru": "Мадурай",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Meerut",
+    "ru": "Меерут",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Mumbai",
+    "ru": "Бомбай",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Nagpur",
+    "ru": "Нагпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Najafgarh",
+    "ru": "Наджафгарх",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Nashik",
+    "ru": "Насик",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "New Delhi",
+    "ru": "Нев Дели",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Nowrangapur",
+    "ru": "Набарангпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Patna",
+    "ru": "Патна",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Pimpri",
+    "ru": "Пимпри",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Pimpri-Chinchwad",
+    "ru": "Пимпри-Чинчвад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Prayagraj",
+    "ru": "Аллахабад",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Pune",
+    "ru": "Пуна",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Raipur",
+    "ru": "Райпур",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Rajkot",
+    "ru": "Раджкот",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Ranchi",
+    "ru": "Ранчи",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Rasapudipalem",
+    "ru": "Расапудипалем",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Siliguri",
+    "ru": "Силигури",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Srinagar",
+    "ru": "Сринагар",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Surat",
+    "ru": "Сурат",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Thane",
+    "ru": "Тане",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Tiruchirappalli",
+    "ru": "Тиручирапали",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Tirunelveli",
+    "ru": "Тирунелвели",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Vadodara",
+    "ru": "Вададара",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Varanasi",
+    "ru": "Варанаси",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Vijayawada",
+    "ru": "Виджаявада",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Virar",
+    "ru": "Вирар",
+    "aliases": []
+  },
+  {
+    "country": "IN",
+    "en": "Visakhapatnam",
+    "ru": "Визагапатнам",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Baghdad",
+    "ru": "Багдад",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Basrah",
+    "ru": "Басра",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Erbil",
+    "ru": "Арбил",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Karbala",
+    "ru": "Вилояти Карбало",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Kirkuk",
+    "ru": "Киркук",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Mosul",
+    "ru": "Масул",
+    "aliases": []
+  },
+  {
+    "country": "IQ",
+    "en": "Sadr City",
+    "ru": "Мадинат-эс-Садр",
+    "aliases": []
+  },
+  {
+    "country": "IR",
+    "en": "Isfahan",
+    "ru": "Исфахан",
+    "aliases": []
+  },
+  {
+    "country": "IR",
+    "en": "Karaj",
+    "ru": "Карай",
+    "aliases": []
+  },
+  {
+    "country": "IR",
+    "en": "Mashhad",
+    "ru": "Машхад",
+    "aliases": []
+  },
+  {
+    "country": "IR",
+    "en": "Shiraz",
+    "ru": "Шероз",
+    "aliases": []
+  },
+  {
+    "country": "IR",
+    "en": "Tabriz",
+    "ru": "Табрез",
+    "aliases": []
+  },
+  {
+    "country": "IR",
+    "en": "Tehran",
+    "ru": "Тегеран",
+    "aliases": []
+  },
+  {
+    "country": "IS",
+    "en": "Reykjavik",
+    "ru": "Рейкиявик",
+    "aliases": []
+  },
+  {
+    "country": "IT",
+    "en": "Milan",
+    "ru": "Милан",
+    "aliases": []
+  },
+  {
+    "country": "IT",
+    "en": "Rome",
+    "ru": "Рим",
+    "aliases": []
+  },
+  {
+    "country": "JE",
+    "en": "Saint Helier",
+    "ru": "Сент-Хельер",
+    "aliases": []
+  },
+  {
+    "country": "JM",
+    "en": "Kingston",
+    "ru": "Кингстон",
+    "aliases": []
+  },
+  {
+    "country": "JO",
+    "en": "Amman",
+    "ru": "Аман",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Fukuoka",
+    "ru": "Фукуока",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Hiroshima",
+    "ru": "Хиросима",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Kawasaki",
+    "ru": "Кавасаки",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Kobe",
+    "ru": "Кобе",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Kyoto",
+    "ru": "Киото",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Nagoya",
+    "ru": "Нагоя",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Osaka",
+    "ru": "Осака",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Saitama",
+    "ru": "Саитама",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Sapporo",
+    "ru": "Сапара",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Sendai",
+    "ru": "Сендай",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Tokyo",
+    "ru": "Токио",
+    "aliases": []
+  },
+  {
+    "country": "JP",
+    "en": "Yokohama",
+    "ru": "Иокогама",
+    "aliases": []
+  },
+  {
+    "country": "KE",
+    "en": "Kakamega",
+    "ru": "Какамега",
+    "aliases": []
+  },
+  {
+    "country": "KE",
+    "en": "Mombasa",
+    "ru": "Мамбаса",
+    "aliases": []
+  },
+  {
+    "country": "KE",
+    "en": "Nairobi",
+    "ru": "Найроби",
+    "aliases": []
+  },
+  {
+    "country": "KG",
+    "en": "Bishkek",
+    "ru": "Бишкек",
+    "aliases": []
+  },
+  {
+    "country": "KH",
+    "en": "Phnom Penh",
+    "ru": "Пнампень",
+    "aliases": []
+  },
+  {
+    "country": "KI",
+    "en": "Tarawa",
+    "ru": "Тарава",
+    "aliases": []
+  },
+  {
+    "country": "KM",
+    "en": "Moroni",
+    "ru": "Морони",
+    "aliases": []
+  },
+  {
+    "country": "KN",
+    "en": "Basseterre",
+    "ru": "Бастер",
+    "aliases": []
+  },
+  {
+    "country": "KP",
+    "en": "Pyongyang",
+    "ru": "Пхеньян",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Busan",
+    "ru": "Бусан",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Changwon",
+    "ru": "Чанвон",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Daegu",
+    "ru": "Тегу",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Daejeon",
+    "ru": "Тэджон",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Goyang-si",
+    "ru": "Коян",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Gwangju",
+    "ru": "Кванджу",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Incheon",
+    "ru": "Инчон",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Seoul",
+    "ru": "Сеул",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Suwon",
+    "ru": "Сувон",
+    "aliases": []
+  },
+  {
+    "country": "KR",
+    "en": "Ulsan",
+    "ru": "Ульсан",
+    "aliases": []
+  },
+  {
+    "country": "KW",
+    "en": "Kuwait City",
+    "ru": "Эль-Кувейт",
+    "aliases": []
+  },
+  {
+    "country": "KY",
+    "en": "George Town",
+    "ru": "Джордж Таун",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Aktobe",
+    "ru": "Актобе",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Almaty",
+    "ru": "Алма-Ата",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Astana",
+    "ru": "Ак-Мола",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Atyrau",
+    "ru": "Атирау",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Karagandy",
+    "ru": "Караганда",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Kostanay",
+    "ru": "Костанай",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "OEskemen",
+    "ru": "Усть-Каменогорск",
+    "aliases": [
+      "Öskemen"
+    ]
+  },
+  {
+    "country": "KZ",
+    "en": "Oral",
+    "ru": "Орал",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Pavlodar",
+    "ru": "Павлодар",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Petropavl",
+    "ru": "Петропавел",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Qyzylorda",
+    "ru": "Ак-Мечеть",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Semey",
+    "ru": "Семей",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Shymkent",
+    "ru": "Чимкент",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Taraz",
+    "ru": "Тараз",
+    "aliases": []
+  },
+  {
+    "country": "KZ",
+    "en": "Turkistan",
+    "ru": "Туркестан",
+    "aliases": []
+  },
+  {
+    "country": "LA",
+    "en": "Vientiane",
+    "ru": "Вентян",
+    "aliases": []
+  },
+  {
+    "country": "LB",
+    "en": "Beirut",
+    "ru": "Бейрут",
+    "aliases": []
+  },
+  {
+    "country": "LC",
+    "en": "Castries",
+    "ru": "Кастри",
+    "aliases": []
+  },
+  {
+    "country": "LI",
+    "en": "Vaduz",
+    "ru": "Вадуц",
+    "aliases": []
+  },
+  {
+    "country": "LK",
+    "en": "Colombo",
+    "ru": "Каломба",
+    "aliases": []
+  },
+  {
+    "country": "LR",
+    "en": "Monrovia",
+    "ru": "Монрови",
+    "aliases": []
+  },
+  {
+    "country": "LS",
+    "en": "Maseru",
+    "ru": "Масеру",
+    "aliases": []
+  },
+  {
+    "country": "LT",
+    "en": "Kaunas",
+    "ru": "Каунас",
+    "aliases": []
+  },
+  {
+    "country": "LT",
+    "en": "Klaipeda",
+    "ru": "Клаипеда",
+    "aliases": []
+  },
+  {
+    "country": "LT",
+    "en": "Panevezys",
+    "ru": "Паневежис",
+    "aliases": []
+  },
+  {
+    "country": "LT",
+    "en": "Siauliai",
+    "ru": "Шяуляй",
+    "aliases": []
+  },
+  {
+    "country": "LT",
+    "en": "Vilnius",
+    "ru": "Вильнюс",
+    "aliases": []
+  },
+  {
+    "country": "LU",
+    "en": "Luxembourg",
+    "ru": "Луксембург",
+    "aliases": []
+  },
+  {
+    "country": "LV",
+    "en": "Daugavpils",
+    "ru": "Борисоглебск",
+    "aliases": []
+  },
+  {
+    "country": "LV",
+    "en": "Jelgava",
+    "ru": "Елгава",
+    "aliases": []
+  },
+  {
+    "country": "LV",
+    "en": "Jurmala",
+    "ru": "Юрмала",
+    "aliases": []
+  },
+  {
+    "country": "LV",
+    "en": "Liepaja",
+    "ru": "Либава",
+    "aliases": []
+  },
+  {
+    "country": "LV",
+    "en": "Riga",
+    "ru": "Рига",
+    "aliases": []
+  },
+  {
+    "country": "LY",
+    "en": "Tripoli",
+    "ru": "Триполи",
+    "aliases": []
+  },
+  {
+    "country": "MA",
+    "en": "Casablanca",
+    "ru": "Казабланка",
+    "aliases": []
+  },
+  {
+    "country": "MA",
+    "en": "Fes",
+    "ru": "Фес",
+    "aliases": []
+  },
+  {
+    "country": "MA",
+    "en": "Rabat",
+    "ru": "Рабат",
+    "aliases": []
+  },
+  {
+    "country": "MA",
+    "en": "Tangier",
+    "ru": "Тангер",
+    "aliases": []
+  },
+  {
+    "country": "MC",
+    "en": "Monaco",
+    "ru": "Монако",
+    "aliases": []
+  },
+  {
+    "country": "MD",
+    "en": "Chisinau",
+    "ru": "Кишинев",
+    "aliases": []
+  },
+  {
+    "country": "ME",
+    "en": "Podgorica",
+    "ru": "Падгорыца",
+    "aliases": []
+  },
+  {
+    "country": "MF",
+    "en": "Marigot",
+    "ru": "Мариго",
+    "aliases": []
+  },
+  {
+    "country": "MG",
+    "en": "Antananarivo",
+    "ru": "Антананариво",
+    "aliases": []
+  },
+  {
+    "country": "MH",
+    "en": "Majuro",
+    "ru": "Маджуро",
+    "aliases": []
+  },
+  {
+    "country": "MK",
+    "en": "Skopje",
+    "ru": "Скоп'е",
+    "aliases": []
+  },
+  {
+    "country": "ML",
+    "en": "Bamako",
+    "ru": "Бамако",
+    "aliases": []
+  },
+  {
+    "country": "MM",
+    "en": "Mandalay",
+    "ru": "Мандалай",
+    "aliases": []
+  },
+  {
+    "country": "MM",
+    "en": "Nay Pyi Taw",
+    "ru": "Нейпьидо",
+    "aliases": []
+  },
+  {
+    "country": "MM",
+    "en": "Yangon",
+    "ru": "Рангун",
+    "aliases": []
+  },
+  {
+    "country": "MN",
+    "en": "Ulan Bator",
+    "ru": "Улаанбаатар",
+    "aliases": []
+  },
+  {
+    "country": "MO",
+    "en": "Macau",
+    "ru": "Аоминь",
+    "aliases": []
+  },
+  {
+    "country": "MP",
+    "en": "Saipan",
+    "ru": "Сайпан",
+    "aliases": []
+  },
+  {
+    "country": "MQ",
+    "en": "Fort-de-France",
+    "ru": "Фор де Франс",
+    "aliases": []
+  },
+  {
+    "country": "MR",
+    "en": "Nouakchott",
+    "ru": "Нуакшот",
+    "aliases": []
+  },
+  {
+    "country": "MS",
+    "en": "Plymouth",
+    "ru": "Плимут",
+    "aliases": []
+  },
+  {
+    "country": "MT",
+    "en": "Valletta",
+    "ru": "Валета",
+    "aliases": []
+  },
+  {
+    "country": "MU",
+    "en": "Port Louis",
+    "ru": "Порт Луи",
+    "aliases": []
+  },
+  {
+    "country": "MV",
+    "en": "Male",
+    "ru": "Мале",
+    "aliases": []
+  },
+  {
+    "country": "MW",
+    "en": "Lilongwe",
+    "ru": "Лилонгве",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Ciudad Juarez",
+    "ru": "Сиудад Хуарес",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Ciudad Nezahualcoyotl",
+    "ru": "Несауалькойотль",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Ecatepec de Morelos",
+    "ru": "Екатепек де Морелос",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Guadalajara",
+    "ru": "Гвадалахара",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Gustavo Adolfo Madero",
+    "ru": "Густаво Адолфо Мадеро",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Iztapalapa",
+    "ru": "Истапалапа",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Leon de los Aldama",
+    "ru": "Леон-де-лос-Альдама",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Merida",
+    "ru": "Мерида",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Mexicali",
+    "ru": "Мексикали",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Mexico City",
+    "ru": "Мексико",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Monterrey",
+    "ru": "Мантэрэй",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Puebla",
+    "ru": "Пуебла",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Santiago de Queretaro",
+    "ru": "Керетаро",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Tijuana",
+    "ru": "Тихуана",
+    "aliases": []
+  },
+  {
+    "country": "MX",
+    "en": "Zapopan",
+    "ru": "Запопан",
+    "aliases": []
+  },
+  {
+    "country": "MY",
+    "en": "Kuala Lumpur",
+    "ru": "Куала Лумпур",
+    "aliases": []
+  },
+  {
+    "country": "MZ",
+    "en": "Maputo",
+    "ru": "Мапуто",
+    "aliases": []
+  },
+  {
+    "country": "MZ",
+    "en": "Matola",
+    "ru": "Матола",
+    "aliases": []
+  },
+  {
+    "country": "NA",
+    "en": "Windhoek",
+    "ru": "Виндхук",
+    "aliases": []
+  },
+  {
+    "country": "NC",
+    "en": "Noumea",
+    "ru": "Нумеа",
+    "aliases": []
+  },
+  {
+    "country": "NE",
+    "en": "Niamey",
+    "ru": "Ниамей",
+    "aliases": []
+  },
+  {
+    "country": "NF",
+    "en": "Kingston",
+    "ru": "Кингстон",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Aba",
+    "ru": "Аба",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Abuja",
+    "ru": "Абуджа",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Benin City",
+    "ru": "Бенин",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Ibadan",
+    "ru": "Ибадан",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Ilorin",
+    "ru": "Илорин",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Jos",
+    "ru": "Джос",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Kaduna",
+    "ru": "Кадуна",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Kano",
+    "ru": "Кано",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Lagos",
+    "ru": "Лагас",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Maiduguri",
+    "ru": "Маидугури",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Onitsha",
+    "ru": "Онитша",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Port Harcourt",
+    "ru": "Порт Харкурт",
+    "aliases": []
+  },
+  {
+    "country": "NG",
+    "en": "Sokoto",
+    "ru": "Сокото",
+    "aliases": []
+  },
+  {
+    "country": "NI",
+    "en": "Managua",
+    "ru": "Манагва",
+    "aliases": []
+  },
+  {
+    "country": "NL",
+    "en": "Amsterdam",
+    "ru": "Амстердам",
+    "aliases": []
+  },
+  {
+    "country": "NO",
+    "en": "Oslo",
+    "ru": "Осла",
+    "aliases": []
+  },
+  {
+    "country": "NP",
+    "en": "Kathmandu",
+    "ru": "Катманду",
+    "aliases": []
+  },
+  {
+    "country": "NR",
+    "en": "Yaren",
+    "ru": "Ярен",
+    "aliases": []
+  },
+  {
+    "country": "NU",
+    "en": "Alofi",
+    "ru": "Алофи",
+    "aliases": []
+  },
+  {
+    "country": "NZ",
+    "en": "Auckland",
+    "ru": "Окланд",
+    "aliases": []
+  },
+  {
+    "country": "NZ",
+    "en": "Wellington",
+    "ru": "Велингтон",
+    "aliases": []
+  },
+  {
+    "country": "OM",
+    "en": "Muscat",
+    "ru": "Маскат",
+    "aliases": []
+  },
+  {
+    "country": "PA",
+    "en": "Panama City",
+    "ru": "Панама",
+    "aliases": []
+  },
+  {
+    "country": "PE",
+    "en": "Arequipa",
+    "ru": "Арекипа",
+    "aliases": []
+  },
+  {
+    "country": "PE",
+    "en": "Callao",
+    "ru": "Кальяа",
+    "aliases": []
+  },
+  {
+    "country": "PE",
+    "en": "Lima",
+    "ru": "Лима",
+    "aliases": []
+  },
+  {
+    "country": "PE",
+    "en": "Trujillo",
+    "ru": "Трухилло",
+    "aliases": []
+  },
+  {
+    "country": "PF",
+    "en": "Papeete",
+    "ru": "Папеете",
+    "aliases": []
+  },
+  {
+    "country": "PG",
+    "en": "Port Moresby",
+    "ru": "Порт Морсби",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Budta",
+    "ru": "Будта",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Caloocan",
+    "ru": "Калоокан",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Davao",
+    "ru": "Даваа",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Malingao",
+    "ru": "Малингао",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Manila",
+    "ru": "Манила",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Quezon City",
+    "ru": "Кезон Сити",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Taguig",
+    "ru": "Тагиг",
+    "aliases": []
+  },
+  {
+    "country": "PH",
+    "en": "Zamboanga",
+    "ru": "Замбоанга",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Bannu",
+    "ru": "Банну",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Faisalabad",
+    "ru": "Файсалабад",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Gujranwala",
+    "ru": "Гайранвала",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Hyderabad",
+    "ru": "Хайдарабад",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Islamabad",
+    "ru": "Исламабад",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Karachi",
+    "ru": "Карачи",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Lahore",
+    "ru": "Лахор",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Multan",
+    "ru": "Мултан",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Peshawar",
+    "ru": "Пешавар",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Quetta",
+    "ru": "Квета",
+    "aliases": []
+  },
+  {
+    "country": "PK",
+    "en": "Rawalpindi",
+    "ru": "Равалпинди",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Bemowo",
+    "ru": "Бемово",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Bialoleka",
+    "ru": "Бялоленка",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Bialystok",
+    "ru": "Белосток",
+    "aliases": [
+      "Byalystok"
+    ]
+  },
+  {
+    "country": "PL",
+    "en": "Bielany",
+    "ru": "Беляни",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Bielsko-Biala",
+    "ru": "Белско-Бяла",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Bydgoszcz",
+    "ru": "Бидгошч",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Bytom",
+    "ru": "Битом",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Chorzow",
+    "ru": "Хожов",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Czestochowa",
+    "ru": "Чанстахова",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Dabrowa Gornicza",
+    "ru": "Домброва Гурнича",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Elblag",
+    "ru": "Елблаг",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Gdansk",
+    "ru": "Гданьск",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Gdynia",
+    "ru": "Гдиня",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Gliwice",
+    "ru": "Гливице",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Gorzow Wielkopolski",
+    "ru": "Гожов Велкополски",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Grudziadz",
+    "ru": "Груджьондз",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Jastrzebie Zdroj",
+    "ru": "Ястшембе-Здруй",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Jaworzno",
+    "ru": "Явожна",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Kalisz",
+    "ru": "Калиш",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Katowice",
+    "ru": "Катовице",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Kielce",
+    "ru": "Келце",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Konin",
+    "ru": "Конин",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Koszalin",
+    "ru": "Кошалин",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Krakow",
+    "ru": "Краков",
+    "aliases": [
+      "Cracow"
+    ]
+  },
+  {
+    "country": "PL",
+    "en": "Legnica",
+    "ru": "Легница",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Lodz",
+    "ru": "Лодз",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Lublin",
+    "ru": "Лублин",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Marki",
+    "ru": "Марки",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Mokotow",
+    "ru": "Мокотув",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Nowy Sacz",
+    "ru": "Нови Сонч",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Ochota",
+    "ru": "Охота",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Olsztyn",
+    "ru": "Олштин",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Opole",
+    "ru": "Аполе",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Piotrkow Trybunalski",
+    "ru": "Пйотркув-Трибунальський",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Plock",
+    "ru": "Плоцк",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Poznan",
+    "ru": "Познань",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Praga Polnoc",
+    "ru": "Praga Polnoc",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Praga Poludnie",
+    "ru": "Прага-Полудне",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Radom",
+    "ru": "Радам",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Ruda Slaska",
+    "ru": "Руда Силезка",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Rybnik",
+    "ru": "Рибник",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Rzeszow",
+    "ru": "Жешов",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Slupsk",
+    "ru": "Слупск",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Sosnowiec",
+    "ru": "Сасновец",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Srodmiescie",
+    "ru": "Средместье",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Szczecin",
+    "ru": "Шчечин",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Targowek",
+    "ru": "Таргувек",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Tarnow",
+    "ru": "Тарнов",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Torun",
+    "ru": "Торун",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Tychy",
+    "ru": "Тихи",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Ursynow",
+    "ru": "Урсинув",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Walbrzych",
+    "ru": "Валбжих",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Warsaw",
+    "ru": "Варшава",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Wloclawek",
+    "ru": "Влоцлавек",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Wola",
+    "ru": "Воля",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Wroclaw",
+    "ru": "Вроцлав",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Zabrze",
+    "ru": "Забже",
+    "aliases": []
+  },
+  {
+    "country": "PL",
+    "en": "Zielona Gora",
+    "ru": "Жельона Гора",
+    "aliases": []
+  },
+  {
+    "country": "PM",
+    "en": "Saint-Pierre",
+    "ru": "Saint-Pierre",
+    "aliases": []
+  },
+  {
+    "country": "PN",
+    "en": "Adamstown",
+    "ru": "Адамстаун",
+    "aliases": []
+  },
+  {
+    "country": "PR",
+    "en": "San Juan",
+    "ru": "Сан Хуан",
+    "aliases": []
+  },
+  {
+    "country": "PT",
+    "en": "Lisbon",
+    "ru": "Лисабон",
+    "aliases": []
+  },
+  {
+    "country": "PW",
+    "en": "Ngerulmud",
+    "ru": "Нгерулмуд",
+    "aliases": []
+  },
+  {
+    "country": "PY",
+    "en": "Asuncion",
+    "ru": "Асунсион",
+    "aliases": []
+  },
+  {
+    "country": "QA",
+    "en": "Doha",
+    "ru": "Доха",
+    "aliases": []
+  },
+  {
+    "country": "RE",
+    "en": "Saint-Denis",
+    "ru": "Сен-Дени",
+    "aliases": []
+  },
+  {
+    "country": "RO",
+    "en": "Bucharest",
+    "ru": "Букурешт",
+    "aliases": []
+  },
+  {
+    "country": "RS",
+    "en": "Belgrade",
+    "ru": "Белград",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Chelyabinsk",
+    "ru": "Челепи",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Kazan",
+    "ru": "Казан",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Krasnoyarsk",
+    "ru": "Красноярск",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Moscow",
+    "ru": "Москва",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Nizhniy Novgorod",
+    "ru": "Горький",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Novosibirsk",
+    "ru": "Виль Сибиркар",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Omsk",
+    "ru": "Омбы",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Rostov-on-Don",
+    "ru": "Ростов-на-Дону",
+    "aliases": [
+      "Rostov"
+    ]
+  },
+  {
+    "country": "RU",
+    "en": "Saint Petersburg",
+    "ru": "Санкт-Петербург",
+    "aliases": [
+      "SPB"
+    ]
+  },
+  {
+    "country": "RU",
+    "en": "Samara",
+    "ru": "Куйбышев",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Saratov",
+    "ru": "Саратов",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Ufa",
+    "ru": "Оуфа",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Volgograd",
+    "ru": "Валгаград",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Voronezh",
+    "ru": "Воронеж",
+    "aliases": []
+  },
+  {
+    "country": "RU",
+    "en": "Yekaterinburg",
+    "ru": "Екатеринбург",
+    "aliases": []
+  },
+  {
+    "country": "RW",
+    "en": "Kigali",
+    "ru": "Кигали",
+    "aliases": []
+  },
+  {
+    "country": "SA",
+    "en": "Dammam",
+    "ru": "Дамам",
+    "aliases": []
+  },
+  {
+    "country": "SA",
+    "en": "Jeddah",
+    "ru": "Джида",
+    "aliases": []
+  },
+  {
+    "country": "SA",
+    "en": "Madinah",
+    "ru": "Мадина",
+    "aliases": []
+  },
+  {
+    "country": "SA",
+    "en": "Makkah",
+    "ru": "Мека",
+    "aliases": []
+  },
+  {
+    "country": "SA",
+    "en": "Riyadh",
+    "ru": "Ар-Рияд",
+    "aliases": []
+  },
+  {
+    "country": "SB",
+    "en": "Honiara",
+    "ru": "Хониара",
+    "aliases": []
+  },
+  {
+    "country": "SC",
+    "en": "Victoria",
+    "ru": "Виктори",
+    "aliases": []
+  },
+  {
+    "country": "SD",
+    "en": "Khartoum",
+    "ru": "Картум",
+    "aliases": []
+  },
+  {
+    "country": "SD",
+    "en": "Khartoum North",
+    "ru": "Бархи",
+    "aliases": []
+  },
+  {
+    "country": "SD",
+    "en": "Omdurman",
+    "ru": "Омдурман",
+    "aliases": []
+  },
+  {
+    "country": "SE",
+    "en": "Stockholm",
+    "ru": "Стакгольм",
+    "aliases": []
+  },
+  {
+    "country": "SG",
+    "en": "Singapore",
+    "ru": "Сингапур",
+    "aliases": []
+  },
+  {
+    "country": "SH",
+    "en": "Jamestown",
+    "ru": "Джеймстаун",
+    "aliases": []
+  },
+  {
+    "country": "SI",
+    "en": "Ljubljana",
+    "ru": "Люблян",
+    "aliases": []
+  },
+  {
+    "country": "SJ",
+    "en": "Longyearbyen",
+    "ru": "Лонгийър",
+    "aliases": []
+  },
+  {
+    "country": "SK",
+    "en": "Bratislava",
+    "ru": "Братислав",
+    "aliases": []
+  },
+  {
+    "country": "SL",
+    "en": "Freetown",
+    "ru": "Фрийтаун",
+    "aliases": []
+  },
+  {
+    "country": "SM",
+    "en": "San Marino",
+    "ru": "Сан Марино",
+    "aliases": []
+  },
+  {
+    "country": "SN",
+    "en": "Dakar",
+    "ru": "Дакар",
+    "aliases": []
+  },
+  {
+    "country": "SN",
+    "en": "Pikine",
+    "ru": "Пикин",
+    "aliases": []
+  },
+  {
+    "country": "SN",
+    "en": "Touba",
+    "ru": "Туба",
+    "aliases": []
+  },
+  {
+    "country": "SO",
+    "en": "Mogadishu",
+    "ru": "Магадыша",
+    "aliases": []
+  },
+  {
+    "country": "SR",
+    "en": "Paramaribo",
+    "ru": "Парамарибо",
+    "aliases": []
+  },
+  {
+    "country": "SS",
+    "en": "Juba",
+    "ru": "Джуба",
+    "aliases": []
+  },
+  {
+    "country": "ST",
+    "en": "Sao Tome",
+    "ru": "Сан-Тамэ",
+    "aliases": []
+  },
+  {
+    "country": "SV",
+    "en": "San Salvador",
+    "ru": "Сан Салвадор",
+    "aliases": []
+  },
+  {
+    "country": "SX",
+    "en": "Philipsburg",
+    "ru": "Филипсбург",
+    "aliases": []
+  },
+  {
+    "country": "SY",
+    "en": "Aleppo",
+    "ru": "Алеп",
+    "aliases": []
+  },
+  {
+    "country": "SY",
+    "en": "Damascus",
+    "ru": "Дамаск",
+    "aliases": []
+  },
+  {
+    "country": "SZ",
+    "en": "Mbabane",
+    "ru": "Мбабане",
+    "aliases": []
+  },
+  {
+    "country": "TC",
+    "en": "Cockburn Town",
+    "ru": "Коберн Таун",
+    "aliases": []
+  },
+  {
+    "country": "TD",
+    "en": "N'Djamena",
+    "ru": "Нджамена",
+    "aliases": []
+  },
+  {
+    "country": "TF",
+    "en": "Port-aux-Francais",
+    "ru": "Порт-о-Франсе",
+    "aliases": []
+  },
+  {
+    "country": "TG",
+    "en": "Lome",
+    "ru": "Ламэ",
+    "aliases": []
+  },
+  {
+    "country": "TH",
+    "en": "Bangkok",
+    "ru": "Бангкок",
+    "aliases": []
+  },
+  {
+    "country": "TJ",
+    "en": "Dushanbe",
+    "ru": "Душанбе",
+    "aliases": []
+  },
+  {
+    "country": "TL",
+    "en": "Dili",
+    "ru": "Дили",
+    "aliases": []
+  },
+  {
+    "country": "TM",
+    "en": "Ashgabat",
+    "ru": "Ашгабад",
+    "aliases": []
+  },
+  {
+    "country": "TN",
+    "en": "Tunis",
+    "ru": "Тунис",
+    "aliases": []
+  },
+  {
+    "country": "TO",
+    "en": "Nuku'alofa",
+    "ru": "Нукуалофа",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Adana",
+    "ru": "Адана",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Ankara",
+    "ru": "Анкара",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Antalya",
+    "ru": "Анталия",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Bursa",
+    "ru": "Бурса",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Diyarbakir",
+    "ru": "Диарбекир",
+    "aliases": [
+      "Diyarbakır"
+    ]
+  },
+  {
+    "country": "TR",
+    "en": "Gaziantep",
+    "ru": "Газиантеп",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Istanbul",
+    "ru": "Истанбул",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Izmir",
+    "ru": "Измир",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Kayseri",
+    "ru": "Кайсери",
+    "aliases": []
+  },
+  {
+    "country": "TR",
+    "en": "Konya",
+    "ru": "Кония",
+    "aliases": []
+  },
+  {
+    "country": "TT",
+    "en": "Port of Spain",
+    "ru": "Порт оф Спейн",
+    "aliases": []
+  },
+  {
+    "country": "TV",
+    "en": "Funafuti",
+    "ru": "Funafuti",
+    "aliases": []
+  },
+  {
+    "country": "TW",
+    "en": "Kaohsiung",
+    "ru": "Гаосюн",
+    "aliases": []
+  },
+  {
+    "country": "TW",
+    "en": "New Taipei City",
+    "ru": "Новий Тайбей",
+    "aliases": []
+  },
+  {
+    "country": "TW",
+    "en": "Taichung",
+    "ru": "Тайжун",
+    "aliases": []
+  },
+  {
+    "country": "TW",
+    "en": "Tainan",
+    "ru": "Тайнань",
+    "aliases": []
+  },
+  {
+    "country": "TW",
+    "en": "Taipei",
+    "ru": "Тайбей",
+    "aliases": []
+  },
+  {
+    "country": "TZ",
+    "en": "Dar es Salaam",
+    "ru": "Дар ас-Салом",
+    "aliases": []
+  },
+  {
+    "country": "TZ",
+    "en": "Dodoma",
+    "ru": "Дадома",
+    "aliases": []
+  },
+  {
+    "country": "TZ",
+    "en": "Mwanza",
+    "ru": "Мванза",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Bila Tserkva",
+    "ru": "Белая Царква",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Cherkasy",
+    "ru": "Чаркасы",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Chernihiv",
+    "ru": "Чернигов",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Chernivtsi",
+    "ru": "Чернивци",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Dnipro",
+    "ru": "Днепр",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Donetsk",
+    "ru": "Город миллиона роз",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Horlivka",
+    "ru": "Горловк",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Ivano-Frankivsk",
+    "ru": "Ивано-Франковск",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Kamyanske",
+    "ru": "Кам'янське",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Kharkiv",
+    "ru": "Харков",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Khmelnytskyi",
+    "ru": "Плоскуров",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Kremenchuk",
+    "ru": "Крамянчуг",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Kropyvnytskyi",
+    "ru": "Елисаветград",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Kryvyy Rih",
+    "ru": "Криви Рог",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Kyiv",
+    "ru": "Киев",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Luhansk",
+    "ru": "Ворошиловград",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Lutsk",
+    "ru": "Луцк",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Lviv",
+    "ru": "Лавов",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Makiyivka",
+    "ru": "Макеевка",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Mariupol",
+    "ru": "Жданов",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Mykolayiv",
+    "ru": "Верноленинск",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Odesa",
+    "ru": "Адэса",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Poltava",
+    "ru": "Балтавар",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Rivne",
+    "ru": "Ровно",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Sevastopol",
+    "ru": "Акъяр",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Simferopol",
+    "ru": "Ак-Мечит",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Sumy",
+    "ru": "Суми",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Ternopil",
+    "ru": "Тернополь",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Vinnytsya",
+    "ru": "Винница",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Zaporizhzhya",
+    "ru": "Запарожжа",
+    "aliases": []
+  },
+  {
+    "country": "UA",
+    "en": "Zhytomyr",
+    "ru": "Житомир",
+    "aliases": []
+  },
+  {
+    "country": "UG",
+    "en": "Kampala",
+    "ru": "Кампала",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Boston",
+    "ru": "Бостон",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Brooklyn",
+    "ru": "Бруклин",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Chicago",
+    "ru": "Чикаго",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Dallas",
+    "ru": "Далас",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Denver",
+    "ru": "Денвер",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Fort Worth",
+    "ru": "Форт Ворт",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Houston",
+    "ru": "Хьюстон",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Jacksonville",
+    "ru": "Джаксънвил",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Los Angeles",
+    "ru": "Лос Анджелес",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Manhattan",
+    "ru": "Манхеттен",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Miami",
+    "ru": "Майами",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "New York City",
+    "ru": "Нью-Ёрк",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Philadelphia",
+    "ru": "Филаделфиа",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Phoenix",
+    "ru": "Феникс",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Queens",
+    "ru": "Куинс",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Sacramento",
+    "ru": "Сакраменто",
+    "aliases": [
+      "Sacramento, CA"
+    ]
+  },
+  {
+    "country": "US",
+    "en": "San Antonio",
+    "ru": "Сан Антонио",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "San Diego",
+    "ru": "Сан Диего",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "The Bronx",
+    "ru": "Бронкс",
+    "aliases": []
+  },
+  {
+    "country": "US",
+    "en": "Washington",
+    "ru": "Вашингтон",
+    "aliases": []
+  },
+  {
+    "country": "UY",
+    "en": "Montevideo",
+    "ru": "Монтевидео",
+    "aliases": []
+  },
+  {
+    "country": "UZ",
+    "en": "Tashkent",
+    "ru": "Ташкен",
+    "aliases": []
+  },
+  {
+    "country": "VA",
+    "en": "Vatican City",
+    "ru": "Ватикан",
+    "aliases": []
+  },
+  {
+    "country": "VC",
+    "en": "Kingstown",
+    "ru": "Кингстаун",
+    "aliases": []
+  },
+  {
+    "country": "VE",
+    "en": "Barquisimeto",
+    "ru": "Баркизимето",
+    "aliases": []
+  },
+  {
+    "country": "VE",
+    "en": "Caracas",
+    "ru": "Каракас",
+    "aliases": []
+  },
+  {
+    "country": "VE",
+    "en": "Maracaibo",
+    "ru": "Маракаибо",
+    "aliases": []
+  },
+  {
+    "country": "VE",
+    "en": "Valencia",
+    "ru": "Валенс",
+    "aliases": []
+  },
+  {
+    "country": "VG",
+    "en": "Road Town",
+    "ru": "Род-Таун",
+    "aliases": []
+  },
+  {
+    "country": "VI",
+    "en": "Charlotte Amalie",
+    "ru": "Шарлот Амали",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Bien Hoa",
+    "ru": "Бен Хоа",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Can Tho",
+    "ru": "Кан Тхо",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Da Nang",
+    "ru": "Да Нанг",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Haiphong",
+    "ru": "Хайфон",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Hanoi",
+    "ru": "Ганой",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Ho Chi Minh City",
+    "ru": "Сайгон",
+    "aliases": []
+  },
+  {
+    "country": "VN",
+    "en": "Hue",
+    "ru": "Хуе",
+    "aliases": []
+  },
+  {
+    "country": "VU",
+    "en": "Port-Vila",
+    "ru": "Порт Вила",
+    "aliases": []
+  },
+  {
+    "country": "WF",
+    "en": "Mata-Utu",
+    "ru": "Мата-Уту",
+    "aliases": []
+  },
+  {
+    "country": "WS",
+    "en": "Apia",
+    "ru": "Апиа",
+    "aliases": []
+  },
+  {
+    "country": "XK",
+    "en": "Pristina",
+    "ru": "Приштина",
+    "aliases": []
+  },
+  {
+    "country": "YE",
+    "en": "Aden",
+    "ru": "Адан",
+    "aliases": []
+  },
+  {
+    "country": "YE",
+    "en": "Sanaa",
+    "ru": "Сана",
+    "aliases": []
+  },
+  {
+    "country": "YT",
+    "en": "Mamoudzou",
+    "ru": "Мамудзу",
+    "aliases": []
+  },
+  {
+    "country": "ZA",
+    "en": "Cape Town",
+    "ru": "Кейптаун",
+    "aliases": []
+  },
+  {
+    "country": "ZA",
+    "en": "Durban",
+    "ru": "Дурбан",
+    "aliases": []
+  },
+  {
+    "country": "ZA",
+    "en": "Gqeberha",
+    "ru": "Порт Елизабет",
+    "aliases": []
+  },
+  {
+    "country": "ZA",
+    "en": "Johannesburg",
+    "ru": "Ёганесбург",
+    "aliases": []
+  },
+  {
+    "country": "ZA",
+    "en": "Pretoria",
+    "ru": "Претори",
+    "aliases": []
+  },
+  {
+    "country": "ZA",
+    "en": "Soweto",
+    "ru": "Совето",
+    "aliases": []
+  },
+  {
+    "country": "ZM",
+    "en": "Lusaka",
+    "ru": "Лусака",
+    "aliases": []
+  },
+  {
+    "country": "ZW",
+    "en": "Harare",
+    "ru": "Хараре",
+    "aliases": []
+  }
+]

@@ -308,7 +308,14 @@ final class CRMStore {
     func updateContact(_ contact: Contact) -> Bool {
         do {
             let isNewContact = contact.id == nil
-            let saved = try databaseManager.saveContact(contact)
+            var normalized = contact
+            normalized.countryCode = CountryCatalog.normalize(contact.countryCode ?? "")
+            let canonicalCity = CityCatalog.canonicalize(
+                Normalization.nilIfBlank(contact.city) ?? "",
+                countryCode: normalized.countryCode
+            )
+            normalized.city = Normalization.nilIfBlank(canonicalCity.city)
+            let saved = try databaseManager.saveContact(normalized)
             if let contactId = saved.id {
                 if isNewContact {
                     refreshContactListItem(contactId: contactId)
@@ -367,7 +374,16 @@ final class CRMStore {
 
     func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
         do {
-            _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId)
+            _ = try databaseManager.dbWriter.write { db -> Void in
+                _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId, in: db)
+                guard var contact = try Contact.fetchOne(db, key: contactId),
+                      Normalization.nilIfBlank(contact.countryCode) == nil,
+                      let detected = CountryCatalog.detectCountry(fromPhone: rawPhone) else {
+                    return
+                }
+                contact.countryCode = detected
+                _ = try databaseManager.saveContact(contact, in: db)
+            }
             handleContactListMutation(for: contactId)
             inspectorStore.reloadSelectedContact()
         } catch {
@@ -860,16 +876,26 @@ final class CRMStore {
                 existing.igHandle = instagramHandle ?? existing.igHandle
                 existing.linkedinHandle = linkedinHandle ?? existing.linkedinHandle
                 if let phone = handles.phone {
+                    if Normalization.nilIfBlank(existing.countryCode) == nil,
+                       let detected = CountryCatalog.detectCountry(fromPhone: phone) {
+                        existing.countryCode = detected
+                    }
                     _ = try databaseManager.addPhone(phone, to: contactId, in: db)
                 }
                 contact = try databaseManager.saveContact(existing, in: db)
             } else {
                 let name = Normalization.nilIfBlank(newName) ?? "Новый контакт"
+                var countryCode: String?
+                if let phone = handles.phone,
+                   let detected = CountryCatalog.detectCountry(fromPhone: phone) {
+                    countryCode = detected
+                }
                 contact = Contact(
                     fullName: name,
                     tgUsername: telegramHandle,
                     igHandle: instagramHandle,
                     linkedinHandle: linkedinHandle,
+                    countryCode: countryCode,
                     dossierSummary: dossierFacts,
                     stage: suggestedStage ?? .new,
                     createdAt: now,
