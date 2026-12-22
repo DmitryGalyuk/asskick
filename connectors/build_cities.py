@@ -353,7 +353,7 @@ def main() -> int:
         "-o",
         "--output",
         type=Path,
-        default=Path("cities.json"),
+        default=Path("app/Resources/cities.json"),
         help="Output JSON path (default: cities.json)",
     )
     parser.add_argument(

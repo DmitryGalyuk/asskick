@@ -8,8 +8,8 @@ ASSETS  := app/Sources/Assets.xcassets
 ICONSET := $(ASSETS)/AppIcon.appiconset
 CERT_NAME  ?= AssKick Local Code Signing
 KEYCHAIN   ?= $(HOME)/Library/Keychains/login.keychain-db
-APP_BUNDLE ?= app/.build/DerivedData/Build/Products/Debug/AssKick.app
-
+CONFIG     ?= Debug
+APP_BUNDLE ?= $(APP_DIR)/$(DERIVED_DATA)/Build/Products/$(CONFIG)/AssKick.app
 .DEFAULT_GOAL := help
 
 .PHONY: help gen build release test run open clean icons logs logs-stream creds-set creds-status cert sign verify-sign
@@ -20,7 +20,7 @@ help:
 	@echo "  make run      — собрать и запустить свежее .app"
 	@echo "  make open     — запустить уже собранное .app без пересборки"
 	@echo "  make test     — прогнать юнит-тесты"
-	@echo "  make release  — собрать Release-версию"
+	@echo "  make release  — собрать и подписать Release-версию"
 	@echo "  make gen      — перегенерировать .xcodeproj через xcodegen"
 	@echo "  make clean    — удалить артефакты сборки (DerivedData)"
 	@echo "  make icons    — сгенерировать иконки для приложения"
@@ -38,7 +38,7 @@ build: gen
 		-configuration Debug \
 		-destination '$(DESTINATION)' \
 		-derivedDataPath $(DERIVED_DATA)
-	$(MAKE) sign
+	$(MAKE) sign CONFIG=Debug
 
 release: gen
 	cd $(APP_DIR) && xcodebuild build \
@@ -46,7 +46,7 @@ release: gen
 		-configuration Release \
 		-destination '$(DESTINATION)' \
 		-derivedDataPath $(DERIVED_DATA)
-	$(MAKE) sign
+	$(MAKE) sign CONFIG=Release
 	
 test: gen
 	cd $(APP_DIR) && xcodebuild test \
@@ -55,7 +55,7 @@ test: gen
 		-derivedDataPath $(DERIVED_DATA)
 
 open:
-	@APP=$$(find $(APP_DIR)/$(DERIVED_DATA)/Build/Products/Debug -maxdepth 1 -name "*.app" 2>/dev/null | head -n 1); \
+	@APP=$$(find $(APP_DIR)/$(DERIVED_DATA)/Build/Products/$(CONFIG) -maxdepth 1 -name "*.app" 2>/dev/null | head -n 1); \
 	if [ -z "$$APP" ]; then \
 		echo "Собранное .app не найдено. Сначала выполни 'make build' или 'make run'."; \
 		exit 1; \
