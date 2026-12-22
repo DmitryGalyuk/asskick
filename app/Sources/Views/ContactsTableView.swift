@@ -9,7 +9,8 @@ struct ContactsTableView: View {
 
     @State private var searchText: String = ""
     @State private var filteredContacts: [ContactListItem]?
-    @State private var displayedContactCount = 0
+    @State private var relativeReferenceDate = Date()
+    @State private var cachedFilterOptions = ContactFilterOptionsCache()
     @State private var displayedContactSelection: Int64?
     @State private var locationFilter: FilterSelection<String> = .all
     @State private var relationshipFilter: FilterSelection<RelationshipLevel> = .all
@@ -102,7 +103,7 @@ struct ContactsTableView: View {
                         }
                     }
                 } else if let filteredContacts {
-                    List(filteredContacts.prefix(displayedContactCount), selection: $displayedContactSelection) { contact in
+                    List(filteredContacts, selection: $displayedContactSelection) { contact in
                         contactRow(contact: contact)
                             .tag(contact.id)
                             .draggable("asskick-contact:\(contact.id)") {
@@ -125,6 +126,10 @@ struct ContactsTableView: View {
         }
         .onAppear {
             displayedContactSelection = inspectorStore.selectedContactId
+            refreshFilterOptionsCacheIfNeeded()
+        }
+        .onChange(of: store.contactListRevision) { _, _ in
+            refreshFilterOptionsCacheIfNeeded()
         }
         .onChange(of: displayedContactSelection) { _, selection in
             store.selectContact(selection)
@@ -254,7 +259,7 @@ struct ContactsTableView: View {
     private func contactRow(contact: ContactListItem) -> some View {
         let contactId = contact.id
         let isUpcomingBirthday = store.upcomingBirthdayContactIDs.contains(contactId)
-        let birthdayEntry = store.upcomingBirthdays.first(where: { $0.contact.id == contactId })
+        let birthdayEntry = store.upcomingBirthdaysByContactId[contactId]
 
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
@@ -356,92 +361,131 @@ struct ContactsTableView: View {
         }
         guard !Task.isCancelled, let result else { return }
         withTransaction(Transaction(animation: nil)) {
+            relativeReferenceDate = Date()
             filteredContacts = result
-            displayedContactCount = 0
+        }
+    }
+
+    private func refreshFilterOptionsCacheIfNeeded() {
+        let revision = store.contactListRevision
+        guard cachedFilterOptions.revision != revision else { return }
+        cachedFilterOptions = buildFilterOptionsCache(for: store.allContacts, revision: revision)
+    }
+
+    private func buildFilterOptionsCache(for contacts: [ContactListItem], revision: Int) -> ContactFilterOptionsCache {
+        var locationCounts: [String: Int] = [:]
+        var locationBlankCount = 0
+        var relationshipCounts: [RelationshipLevel: Int] = [:]
+        var stageCounts: [ContactStage: Int] = [:]
+        var interestBlankCount = 0
+        var interestCounts: [InterestQuickFilter: Int] = [:]
+        let interestCases = InterestQuickFilter.allCases.filter { $0 != .all }
+
+        for contact in contacts {
+            if let location = formattedLocation(country: contact.countryCode, city: contact.city) {
+                locationCounts[location, default: 0] += 1
+            } else {
+                locationBlankCount += 1
+            }
+            relationshipCounts[contact.relationshipLevel, default: 0] += 1
+            stageCounts[contact.stage, default: 0] += 1
+            if contact.interestProduct == .none && contact.interestBusiness == .none {
+                interestBlankCount += 1
+            }
+            for filter in interestCases where interestFilterMatches(filter, contact: contact) {
+                interestCounts[filter, default: 0] += 1
+            }
         }
 
-        while displayedContactCount < result.count {
-            do {
-                try await Task.sleep(nanoseconds: 12_000_000)
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            withTransaction(Transaction(animation: nil)) {
-                displayedContactCount = min(
-                    displayedContactCount + ContactListRendering.batchSize,
-                    result.count
+        let locationOptions = [FilterOption(value: .blank, title: "(Пусто)", count: locationBlankCount)] +
+            locationCounts.keys.sorted().map { location in
+                FilterOption(
+                    value: .value(location),
+                    title: locationOptionTitle(for: location),
+                    count: locationCounts[location, default: 0]
                 )
             }
+
+        let relationshipOptions = [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+            RelationshipLevel.allCases.map { level in
+                FilterOption(value: .value(level), title: level.localizedTitle, count: relationshipCounts[level, default: 0])
+            }
+
+        let stageOptions = [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+            ContactStage.allCases.map { stage in
+                FilterOption(value: .value(stage), title: stage.localizedTitle, count: stageCounts[stage, default: 0])
+            }
+
+        let interestOptions = [FilterOption(value: .blank, title: "(Пусто)", count: interestBlankCount)] +
+            interestCases.map { filter in
+                FilterOption(value: .value(filter), title: filter.title, count: interestCounts[filter, default: 0])
+            }
+
+        return ContactFilterOptionsCache(
+            revision: revision,
+            locationOptions: locationOptions,
+            knownLocationValues: Set(locationCounts.keys),
+            relationshipOptions: relationshipOptions,
+            stageOptions: stageOptions,
+            interestOptions: interestOptions
+        )
+    }
+
+    private func locationOptionTitle(for location: String) -> String {
+        let components = location.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let countryCode = components.first
+        let cityName = components.count > 1 ? components.dropFirst().joined(separator: ", ") : nil
+        var title = location
+        if let countryCode, let entry = CountryCatalog.entry(for: countryCode) {
+            title = entry.flag + " " + entry.nameRU
+            if let cityName, !cityName.isEmpty {
+                title += ", " + CityCatalog.displayName(for: cityName, countryCode: countryCode)
+            }
+        } else if let cityName {
+            title = CityCatalog.displayName(for: cityName, countryCode: nil)
         }
+        return title
     }
 
     private var locationFilterOptions: [FilterOption<String>] {
-        var counts: [String: Int] = [:]
-        var blankCount = 0
-        for contact in store.allContacts {
-            if let location = formattedLocation(country: contact.countryCode, city: contact.city) {
-                counts[location, default: 0] += 1
-            } else {
-                blankCount += 1
+        let baseOptions = cachedFilterOptions.locationOptions
+        guard case .subset(let selected) = locationFilter else {
+            return baseOptions
+        }
+        var missingLocations: [String] = []
+        for value in selected {
+            if case .value(let location) = value,
+               !cachedFilterOptions.knownLocationValues.contains(location) {
+                missingLocations.append(location)
             }
         }
-        if case .subset(let selected) = locationFilter {
-            for value in selected {
-                if case .value(let location) = value, counts[location] == nil {
-                    counts[location] = 0
-                }
-            }
+        guard !missingLocations.isEmpty else {
+            return baseOptions
         }
-        return [FilterOption(value: .blank, title: "(Пусто)", count: blankCount)] +
-            counts.keys.sorted().map { location in
-                let components = location.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                let countryCode = components.first
-                let cityName = components.count > 1 ? components.dropFirst().joined(separator: ", ") : nil
-                var title = location
-                if let countryCode, let entry = CountryCatalog.entry(for: countryCode) {
-                    title = entry.flag + " " + entry.nameRU
-                    if let cityName, !cityName.isEmpty {
-                        title += ", " + CityCatalog.displayName(for: cityName, countryCode: countryCode)
-                    }
-                } else if let cityName {
-                    title = CityCatalog.displayName(for: cityName, countryCode: nil)
-                }
-                return FilterOption(value: .value(location), title: title, count: counts[location, default: 0])
+        var merged = Array(baseOptions.dropFirst())
+        for location in missingLocations {
+            merged.append(FilterOption(value: .value(location), title: locationOptionTitle(for: location), count: 0))
+        }
+        merged.sort { lhs, rhs in
+            guard case .value(let lhsKey) = lhs.value,
+                  case .value(let rhsKey) = rhs.value else {
+                return false
             }
+            return lhsKey < rhsKey
+        }
+        return (baseOptions.first.map { [$0] } ?? []) + merged
     }
 
     private var relationshipFilterOptions: [FilterOption<RelationshipLevel>] {
-        let counts = Dictionary(grouping: store.allContacts, by: \.relationshipLevel).mapValues(\.count)
-        return [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
-            RelationshipLevel.allCases.map { level in
-                FilterOption(value: .value(level), title: level.localizedTitle, count: counts[level, default: 0])
-            }
+        cachedFilterOptions.relationshipOptions
     }
 
     private var stageFilterOptions: [FilterOption<ContactStage>] {
-        let counts = Dictionary(grouping: store.allContacts, by: \.stage).mapValues(\.count)
-        return [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
-            ContactStage.allCases.map { stage in
-                FilterOption(value: .value(stage), title: stage.localizedTitle, count: counts[stage, default: 0])
-            }
+        cachedFilterOptions.stageOptions
     }
 
     private var interestFilterOptions: [FilterOption<InterestQuickFilter>] {
-        let contacts = store.allContacts
-        let blankCount = contacts.filter {
-            $0.interestProduct == .none && $0.interestBusiness == .none
-        }.count
-        return [FilterOption(value: .blank, title: "(Пусто)", count: blankCount)] +
-            InterestQuickFilter.allCases
-                .filter { $0 != .all }
-                .map { filter in
-                    FilterOption(
-                        value: .value(filter),
-                        title: filter.title,
-                        count: contacts.filter { interestFilterMatches(filter, contact: $0) }.count
-                    )
-                }
+        cachedFilterOptions.interestOptions
     }
 
     private var orderedFilterKinds: [ContactFilterKind] {
@@ -459,38 +503,42 @@ struct ContactsTableView: View {
     private func filterControl(for kind: ContactFilterKind) -> some View {
         switch kind {
         case .location:
+            let options = locationFilterOptions
             QuickFilterChip(
                 title: "Город",
-                label: selectionLabel(locationFilter, title: "Город", options: locationFilterOptions),
+                label: selectionLabel(locationFilter, title: "Город", options: options),
                 selection: $locationFilter,
-                options: locationFilterOptions,
+                options: options,
                 isActive: locationFilter != .all,
                 isPopoverPresented: popoverBinding(for: .location)
             )
         case .relationship:
+            let options = relationshipFilterOptions
             QuickFilterChip(
                 title: "Глубина отношений",
-                label: selectionLabel(relationshipFilter, title: "Глубина", options: relationshipFilterOptions),
+                label: selectionLabel(relationshipFilter, title: "Глубина", options: options),
                 selection: $relationshipFilter,
-                options: relationshipFilterOptions,
+                options: options,
                 isActive: relationshipFilter != .all,
                 isPopoverPresented: popoverBinding(for: .relationship)
             )
         case .stage:
+            let options = stageFilterOptions
             QuickFilterChip(
                 title: "Этап",
-                label: selectionLabel(stageFilter, title: "Этап", options: stageFilterOptions),
+                label: selectionLabel(stageFilter, title: "Этап", options: options),
                 selection: $stageFilter,
-                options: stageFilterOptions,
+                options: options,
                 isActive: stageFilter != .all,
                 isPopoverPresented: popoverBinding(for: .stage)
             )
         case .interest:
+            let options = interestFilterOptions
             QuickFilterChip(
                 title: "Интерес",
-                label: selectionLabel(interestFilter, title: "Интерес", options: interestFilterOptions),
+                label: selectionLabel(interestFilter, title: "Интерес", options: options),
                 selection: $interestFilter,
-                options: interestFilterOptions,
+                options: options,
                 isActive: interestFilter != .all,
                 isPopoverPresented: popoverBinding(for: .interest)
             )
@@ -994,7 +1042,7 @@ struct ContactsTableView: View {
     private func relativeInteractionText(timestamp: Int64?) -> String {
         guard let timestamp else { return "Не касались" }
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        return TableDateFormatters.relative.localizedString(for: date, relativeTo: Date())
+        return TableDateFormatters.relative.localizedString(for: date, relativeTo: relativeReferenceDate)
     }
 
     private func formatDateTime(_ timestamp: Int64) -> String {
@@ -1224,8 +1272,19 @@ private enum ContactListFiltering {
     }
 }
 
-private enum ContactListRendering {
-    static let batchSize = 120
+private struct ContactFilterOptionsCache {
+    var revision: Int?
+    var locationOptions: [FilterOption<String>] = [FilterOption(value: .blank, title: "(Пусто)", count: 0)]
+    var knownLocationValues: Set<String> = []
+    var relationshipOptions: [FilterOption<RelationshipLevel>] =
+        [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+        RelationshipLevel.allCases.map { FilterOption(value: .value($0), title: $0.localizedTitle, count: 0) }
+    var stageOptions: [FilterOption<ContactStage>] =
+        [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+        ContactStage.allCases.map { FilterOption(value: .value($0), title: $0.localizedTitle, count: 0) }
+    var interestOptions: [FilterOption<InterestQuickFilter>] =
+        [FilterOption(value: .blank, title: "(Пусто)", count: 0)] +
+        InterestQuickFilter.allCases.filter { $0 != .all }.map { FilterOption(value: .value($0), title: $0.title, count: 0) }
 }
 
 private enum ContactFilterKind: Int, CaseIterable, Hashable {

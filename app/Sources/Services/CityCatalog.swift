@@ -172,18 +172,6 @@ enum CityCatalog {
             return ("Brest", nil)
         }
         var matches = recordsByFoldedName[lookupKey] ?? []
-        if matches.isEmpty {
-            matches = records.filter { city in
-                ([city.record.en, city.record.ru] + city.record.aliases).contains { value in
-                    value.lowercased()
-                        .replacingOccurrences(of: "ł", with: "l")
-                        .replacingOccurrences(of: "ß", with: "ss")
-                        .replacingOccurrences(of: "ё", with: "е")
-                        .trimmingCharacters(in: .whitespacesAndNewlines) == lookupKey
-                } || [city.foldedEN, city.foldedRU].contains(lookupKey)
-                    || city.foldedAliases.contains(lookupKey)
-            }
-        }
         if let countryCode = countryCode?.uppercased().trimmingCharacters(in: .whitespacesAndNewlines),
            !countryCode.isEmpty {
             let countryMatches = matches.filter { $0.record.country == countryCode }

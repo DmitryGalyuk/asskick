@@ -58,12 +58,15 @@ final class CRMStore {
     private(set) var pendingSuggestions: [MergeSuggestion] = []
     private(set) var touchesTodayCount: Int = 0
     private(set) var upcomingBirthdays: [UpcomingBirthday] = []
+    private(set) var upcomingBirthdayContactIDs: Set<Int64> = []
+    private(set) var upcomingBirthdaysByContactId: [Int64: UpcomingBirthday] = [:]
     private(set) var smartLists: [SmartList] = []
     private(set) var smartListContactIDsById: [Int64: [Int64]] = [:]
     private(set) var smartListErrorsById: [Int64: String] = [:]
     var lastErrorMessage: String?
 
-    @ObservationIgnored private(set) var hasPendingListRefresh = false
+    @ObservationIgnored private var pendingListRefreshContactIDs: Set<Int64> = []
+    var hasPendingListRefresh: Bool { !pendingListRefreshContactIDs.isEmpty }
     @ObservationIgnored private var mainCancellable: AnyDatabaseCancellable?
 
     init(databaseManager: DatabaseManager = .shared) {
@@ -167,10 +170,6 @@ final class CRMStore {
 
     func contactListItem(id: Int64) -> ContactListItem? {
         allContacts.first { $0.id == id }
-    }
-
-    var upcomingBirthdayContactIDs: Set<Int64> {
-        Set(upcomingBirthdays.compactMap { $0.contact.id })
     }
 
     var activeTodayOrOverdueRemindersCount: Int {
@@ -292,7 +291,13 @@ final class CRMStore {
                     self.reminders = snapshot.reminders
                     self.pendingSuggestions = snapshot.pendingSuggestions
                     self.touchesTodayCount = snapshot.touchesTodayCount
+                    let birthdaysByContactId = Dictionary(
+                        birthdays.compactMap { entry in entry.contact.id.map { ($0, entry) } },
+                        uniquingKeysWith: { first, _ in first }
+                    )
                     self.upcomingBirthdays = birthdays
+                    self.upcomingBirthdaysByContactId = birthdaysByContactId
+                    self.upcomingBirthdayContactIDs = Set(birthdaysByContactId.keys)
                     self.smartLists = snapshot.smartLists
                     self.smartListContactIDsById = snapshot.smartListContactIDsById
                     self.smartListErrorsById = snapshot.smartListErrorsById
@@ -787,19 +792,42 @@ final class CRMStore {
                 try databaseManager.fetchContactListItems(in: db)
             }
             contactListRevision &+= 1
-            hasPendingListRefresh = false
+            pendingListRefreshContactIDs.removeAll()
         } catch {
             lastErrorMessage = error.localizedDescription
         }
     }
 
     func flushPendingListRefreshIfNeeded() {
-        guard hasPendingListRefresh else { return }
-        refreshAllContacts()
+        guard !pendingListRefreshContactIDs.isEmpty else { return }
+        refreshContactListItems(ids: pendingListRefreshContactIDs)
     }
 
     func contactListQueryDidChange() {
         flushPendingListRefreshIfNeeded()
+    }
+
+    func refreshContactListItems(ids: Set<Int64>) {
+        guard !ids.isEmpty else { return }
+        do {
+            let items = try databaseManager.dbWriter.read { db in
+                try ids.compactMap { id in
+                    try databaseManager.fetchContactListItem(id: id, in: db)
+                }
+            }
+            allContacts.removeAll { ids.contains($0.id) }
+            for item in items {
+                let insertionIndex = allContacts.firstIndex { existing in
+                    existing.updatedAt < item.updatedAt ||
+                        (existing.updatedAt == item.updatedAt && existing.displayName.localizedCompare(item.displayName) == .orderedDescending)
+                } ?? allContacts.endIndex
+                allContacts.insert(item, at: insertionIndex)
+            }
+            contactListRevision &+= 1
+            pendingListRefreshContactIDs.subtract(ids)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
     }
 
     func refreshContactListItem(contactId: Int64) {
@@ -825,7 +853,7 @@ final class CRMStore {
 
     private func handleContactListMutation(for contactId: Int64) {
         if selectedContactId == contactId {
-            hasPendingListRefresh = true
+            pendingListRefreshContactIDs.insert(contactId)
         } else {
             refreshContactListItem(contactId: contactId)
         }
