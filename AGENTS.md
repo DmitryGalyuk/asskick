@@ -6,7 +6,7 @@
 - **Database:** Local SQLite 3 at `~/Library/Application Support/AssKick/asskick.db` in `WAL` mode with `FTS5` enabled. Accessed in Swift via `GRDB.swift`.
 - **Single Source of Truth:** Database schema (`sql/schema.sql`) and duplicate detection query (`sql/find_matches.sql`) live in `sql/` and are shared between the Swift app and external Python connectors.
 - **External Connectors (Phase 2+):** Standalone Python 3.12+ scripts in `connectors/` (using `connectors/.venv`) that write directly to `asskick.db`. Python MUST NOT be embedded inside the `.app` bundle, and there is no intermediate CLI wrapper binary.
-- **AI Scope:** Local LLM (`Apple Foundation Models / fm` or `Ollama`) is used strictly for unstructured text tasks (summarizing chat history into a dossier and parsing active browser tab text in the Floating HUD) — never for generating SQL queries.
+- **AI Scope:** Local LLM (`Apple Foundation Models / fm` or `Ollama`) is used strictly for unstructured text tasks (for example, summarizing chat history into a dossier) — never for generating SQL queries.
 
 ## Code Signing & Keychain Rules (macOS)
 

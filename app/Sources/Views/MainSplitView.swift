@@ -3,7 +3,6 @@ import SwiftUI
 /// Root three-column macOS CRM workspace.
 struct MainSplitView: View {
     @Bindable var store: CRMStore
-    @State private var hudController = FloatingHudController.shared
     @State private var coralSyncService: CoralOrdersSyncService
 
     @State private var isShowingNewContact = false
@@ -79,13 +78,6 @@ struct MainSplitView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    hudController.toggle(store: store)
-                } label: {
-                    Label("Быстрый захват", systemImage: hudController.isVisible ? "camera.viewfinder" : "camera")
-                }
-                .help("Открыть или закрыть Quick Capture HUD")
-
                 Button {
                     isShowingNewContact = true
                 } label: {

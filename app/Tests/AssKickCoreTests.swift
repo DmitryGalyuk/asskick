@@ -173,42 +173,6 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertTrue(store.hasPendingListRefresh)
     }
 
-    @MainActor
-    func testQuickCaptureStoresLinkedInInItsOwnField() throws {
-        let store = CRMStore(databaseManager: dbManager)
-        try store.saveQuickCapture(
-            contactId: nil,
-            newName: "LinkedIn Capture",
-            handles: HudHandles(linkedin: "https://www.linkedin.com/in/ivan-petrov/", instagram: nil, telegram: nil, phone: nil),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [],
-            source: "manual"
-        )
-
-        let contact = try dbManager.dbWriter.read { db in
-            try Contact.filter(Column("full_name") == "LinkedIn Capture").fetchOne(db)
-        }
-        XCTAssertEqual(contact?.linkedinHandle, "ivan-petrov")
-        XCTAssertNil(contact?.fbUrl)
-    }
-
-    @MainActor
-    func testQuickCaptureRejectsSocialLinksFromAnotherPlatform() {
-        let store = CRMStore(databaseManager: dbManager)
-        XCTAssertThrowsError(
-            try store.saveQuickCapture(
-                contactId: nil,
-                newName: "Invalid Social Capture",
-                handles: HudHandles(linkedin: "https://vm.tiktok.com/share", instagram: nil, telegram: nil, phone: nil),
-                dossierFacts: nil,
-                suggestedStage: nil,
-                interactions: [],
-                source: "manual"
-            )
-        )
-    }
-
     // 2. Duplicate detection by last 9 phone digits (95% confidence) and auto-merge
     func testPhoneLastNineDigitsMatchAndAutoMerge() throws {
         let initialDraft = ContactDraft(
@@ -431,90 +395,6 @@ final class AssKickCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testQuickCaptureDefersSelectedInteractionAndRefreshesOtherContactChanges() async throws {
-        let contact = try makeStoreContact("Capture Contact")
-        let contactId = try XCTUnwrap(contact.id)
-        let store = CRMStore(databaseManager: dbManager)
-        store.selectContact(contactId)
-        let contactsBefore = store.allContacts
-        let revisionBefore = store.contactListRevision
-
-        try store.saveQuickCapture(
-            contactId: contactId,
-            newName: nil,
-            handles: HudHandles(),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [HudInteractionDraft(date: "2026-12-20", type: .messageIn, summary: "Captured interaction")],
-            source: "manual"
-        )
-
-        XCTAssertEqual(store.allContacts, contactsBefore)
-        XCTAssertEqual(store.contactListRevision, revisionBefore)
-        XCTAssertTrue(store.hasPendingListRefresh)
-        let interactionCount = try await dbManager.dbWriter.read { db in try Interaction.fetchCount(db) }
-        XCTAssertEqual(interactionCount, 1)
-        for _ in 0..<100 where store.inspectorStore.interactions.isEmpty {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertEqual(store.inspectorStore.interactions.count, 1)
-
-        store.contactListQueryDidChange()
-        let contactsBeforeFieldUpdate = store.allContacts
-        let revisionBeforeFieldUpdate = store.contactListRevision
-        try store.saveQuickCapture(
-            contactId: contactId,
-            newName: nil,
-            handles: HudHandles(linkedin: nil, instagram: nil, telegram: "new_handle", phone: nil),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [],
-            source: "manual"
-        )
-        XCTAssertEqual(store.allContacts, contactsBeforeFieldUpdate)
-        XCTAssertEqual(store.contactListRevision, revisionBeforeFieldUpdate)
-        XCTAssertTrue(store.hasPendingListRefresh)
-        for _ in 0..<100 where store.inspectorStore.contact?.tgUsername != "new_handle" {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertEqual(store.inspectorStore.contact?.tgUsername, "new_handle")
-
-        store.contactListQueryDidChange()
-        XCTAssertFalse(store.hasPendingListRefresh)
-        XCTAssertTrue(try XCTUnwrap(store.contactListItem(id: contactId)).searchBlob.contains("new_handle"))
-    }
-
-    func testQuickCaptureNotesDoNotReplaceLastMeaningfulTouch() throws {
-        let store = CRMStore(databaseManager: dbManager)
-        try store.saveQuickCapture(
-            contactId: nil,
-            newName: "Quick Capture Contact",
-            handles: HudHandles(),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [
-                HudInteractionDraft(date: "2026-12-21", type: .note, summary: "A note"),
-                HudInteractionDraft(date: "2026-12-20", type: .meeting, summary: "A meeting")
-            ],
-            source: "manual"
-        )
-
-        let savedData = try dbManager.dbWriter.read { db -> (Contact?, [Interaction]) in
-            let contact = try Contact.filter(Column("full_name") == "Quick Capture Contact").fetchOne(db)
-            let interactions = try Interaction.fetchAll(db)
-            return (contact, interactions)
-        }
-        let contact = try XCTUnwrap(savedData.0)
-        let note = try XCTUnwrap(savedData.1.first { $0.type == InteractionType.note.rawValue })
-        let meeting = try XCTUnwrap(savedData.1.first { $0.type == InteractionType.meeting.rawValue })
-
-        XCTAssertFalse(note.isMeaningfulTouch)
-        XCTAssertTrue(meeting.isMeaningfulTouch)
-        XCTAssertGreaterThan(note.happenedAt, meeting.happenedAt)
-        XCTAssertEqual(contact.lastInteractionAt, meeting.happenedAt)
-    }
-
-    @MainActor
     func testSelectedContactFieldPhoneAndReminderEditsDeferListRefresh() async throws {
         var contact = try makeStoreContact("Edited Contact")
         let contactId = try XCTUnwrap(contact.id)
@@ -612,23 +492,6 @@ final class AssKickCoreTests: XCTestCase {
 
         XCTAssertEqual(store.contactListRevision, revisionBefore + 1)
         XCTAssertEqual(store.contactListItem(id: otherContactId)?.displayName, "Renamed Other Contact")
-        XCTAssertFalse(store.hasPendingListRefresh)
-    }
-
-    func testQuickCaptureRefreshesNewContactImmediately() throws {
-        let store = CRMStore(databaseManager: dbManager)
-
-        try store.saveQuickCapture(
-            contactId: nil,
-            newName: "Created Contact",
-            handles: HudHandles(),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [],
-            source: "manual"
-        )
-
-        XCTAssertEqual(store.allContacts.map(\.displayName), ["Created Contact"])
         XCTAssertFalse(store.hasPendingListRefresh)
     }
 
@@ -1364,50 +1227,22 @@ final class AssKickCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testQuickCaptureCountryDetectionAndExistingCountryPreserved() throws {
+    func testAddPhoneDetectsCountryAndPreservesExistingCountry() throws {
+        let poland = try dbManager.saveContact(Contact(fullName: "Phone Poland"))
+        let kazakhstan = try dbManager.saveContact(Contact(fullName: "Phone Kazakhstan"))
+        let preserved = try dbManager.saveContact(Contact(fullName: "Preserve Belarus", countryCode: "BY"))
         let store = CRMStore(databaseManager: dbManager)
-        try store.saveQuickCapture(
-            contactId: nil,
-            newName: "Phone Poland",
-            handles: HudHandles(linkedin: nil, instagram: nil, telegram: nil, phone: "+48 500 123 456"),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [],
-            source: "manual"
-        )
-        let poland = try dbManager.dbWriter.read { db in
-            try Contact.filter(Column("full_name") == "Phone Poland").fetchOne(db)
-        }
-        XCTAssertEqual(poland?.countryCode, "PL")
 
-        try store.saveQuickCapture(
-            contactId: nil,
-            newName: "Phone Kazakhstan",
-            handles: HudHandles(linkedin: nil, instagram: nil, telegram: nil, phone: "+77 701 123 4567"),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [],
-            source: "manual"
-        )
-        let kazakhstan = try dbManager.dbWriter.read { db in
-            try Contact.filter(Column("full_name") == "Phone Kazakhstan").fetchOne(db)
-        }
-        XCTAssertEqual(kazakhstan?.countryCode, "KZ")
+        store.addPhone("+48 500 123 456", to: try XCTUnwrap(poland.id))
+        store.addPhone("+77 701 123 4567", to: try XCTUnwrap(kazakhstan.id))
+        store.addPhone("+48 500 123 456", to: try XCTUnwrap(preserved.id))
 
-        let existing = try dbManager.saveContact(Contact(fullName: "Preserve Belarus", countryCode: "BY"))
-        try store.saveQuickCapture(
-            contactId: existing.id,
-            newName: nil,
-            handles: HudHandles(linkedin: nil, instagram: nil, telegram: nil, phone: "+48 500 123 456"),
-            dossierFacts: nil,
-            suggestedStage: nil,
-            interactions: [],
-            source: "manual"
-        )
-        let preserved = try dbManager.dbWriter.read { db in
-            try Contact.fetchOne(db, key: existing.id!)
+        let saved = try dbManager.dbWriter.read { db in
+            try Contact.fetchAll(db)
         }
-        XCTAssertEqual(preserved?.countryCode, "BY")
+        XCTAssertEqual(saved.first { $0.id == poland.id }?.countryCode, "PL")
+        XCTAssertEqual(saved.first { $0.id == kazakhstan.id }?.countryCode, "KZ")
+        XCTAssertEqual(saved.first { $0.id == preserved.id }?.countryCode, "BY")
     }
 
     private func makeStoreContact(_ name: String) throws -> Contact {
