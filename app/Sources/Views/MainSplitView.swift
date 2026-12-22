@@ -3,7 +3,9 @@ import SwiftUI
 /// Root three-column macOS CRM workspace.
 struct MainSplitView: View {
     @Bindable var store: CRMStore
-    @State private var coralSyncService: CoralOrdersSyncService
+    @Bindable var coralSyncService: CoralOrdersSyncService
+    let backupService: DatabaseBackupService
+    let taskManager: BackgroundTaskManager
 
     @State private var isShowingNewContact = false
     @State private var isShowingNewEvent = false
@@ -15,14 +17,16 @@ struct MainSplitView: View {
     @State private var dropBannerText: String?
     @State private var eventDateRefresh = Date()
 
-    init(store: CRMStore) {
+    init(
+        store: CRMStore,
+        coralSyncService: CoralOrdersSyncService,
+        backupService: DatabaseBackupService,
+        taskManager: BackgroundTaskManager
+    ) {
         self.store = store
-        _coralSyncService = State(
-            initialValue: CoralOrdersSyncService(
-                databaseManager: store.databaseManager,
-                errorNotifier: ErrorNotifierFactory.make()
-            )
-        )
+        self.coralSyncService = coralSyncService
+        self.backupService = backupService
+        self.taskManager = taskManager
     }
 
     var body: some View {
@@ -64,7 +68,12 @@ struct MainSplitView: View {
             NewEventSheet(store: store, editingEvent: event)
         }
         .task {
-            coralSyncService.startScheduler()
+            taskManager.startScheduler {
+                BackgroundTaskManager.makeMaintenanceCycle(
+                    backupService: backupService,
+                    coralSyncService: coralSyncService
+                )
+            }
         }
         .task {
             while !Task.isCancelled {

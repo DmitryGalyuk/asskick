@@ -6,6 +6,7 @@ public enum AppLog {
     public enum Category: String, CaseIterable {
         case app = "AppLog"
         case db = "db"
+        case backup = "backup"
         case tasks = "tasks"
         case sync = "sync"
     }

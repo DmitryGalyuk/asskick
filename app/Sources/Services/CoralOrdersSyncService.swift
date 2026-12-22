@@ -39,8 +39,6 @@ final class CoralOrdersSyncService {
     private(set) var lastAttemptAt: Date?
     private(set) var lastSummary: CoralOrdersSyncSummary?
     private(set) var lastErrorMessage: String?
-    @ObservationIgnored private var schedulerTask: Task<Void, Never>?
-    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
 
     init(
         databaseManager: DatabaseManager,
@@ -72,35 +70,6 @@ final class CoralOrdersSyncService {
             .flatMap { try? JSONDecoder().decode(CoralOrdersSyncSummary.self, from: $0) }
         lastErrorMessage = defaults.string(forKey: DefaultsKey.lastErrorMessage)
         defaults.set(false, forKey: DefaultsKey.authFailedRequiresManualRetry)
-    }
-
-    func startScheduler() {
-        guard schedulerTask == nil else { return }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                await self?.synchronizeIfDue()
-            }
-        }
-        schedulerTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(7))
-            } catch {
-                return
-            }
-            await self?.synchronizeIfDue()
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(60 * 60))
-                } catch {
-                    return
-                }
-                await self?.synchronizeIfDue()
-            }
-        }
     }
 
     @discardableResult
@@ -214,20 +183,28 @@ final class CoralOrdersSyncService {
         return "Обновить закупки из Coral Club (последняя: \(formatter.string(from: lastSuccessfulSyncAt)))"
     }
 
-    private func synchronizeIfDue() async {
+    @discardableResult
+    func synchronizeIfDue() async -> BackgroundTaskOutcome {
         if defaults.bool(forKey: DefaultsKey.authFailedRequiresManualRetry) {
-            return
+            return .skipped
         }
         let currentDate = now()
         if let lastSuccessfulSyncAt,
            calendar.isDate(lastSuccessfulSyncAt, inSameDayAs: currentDate) {
-            return
+            return .skipped
         }
         if let lastAttemptAt,
            currentDate.timeIntervalSince(lastAttemptAt) < automaticRetryInterval {
-            return
+            return .skipped
         }
-        await synchronize(force: false)
+        if await synchronize(force: false) != nil {
+            return .succeeded
+        }
+        if lastErrorMessage == nil {
+            // Skipped silently (e.g. missing credentials on automatic run or cancellation).
+            return .skipped
+        }
+        return .failed("CORAL_SYNC_FAILED")
     }
 
     private func requestedMonths(force: Bool, at date: Date) -> [String] {

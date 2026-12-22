@@ -10,8 +10,15 @@ protocol ErrorNotifier {
     func notify(title: String, body: String, deduplicationKey: String)
 }
 
-struct NoopErrorNotifier: ErrorNotifier {
+protocol BackupNotifier: ErrorNotifier {
+    func notifyBackupSuccess(title: String, body: String, identifier: String)
+    func notifyBackupError(title: String, body: String, deduplicationKey: String, bypassCooldown: Bool)
+}
+
+struct NoopErrorNotifier: BackupNotifier {
     func notify(title: String, body: String, deduplicationKey: String) {}
+    func notifyBackupSuccess(title: String, body: String, identifier: String) {}
+    func notifyBackupError(title: String, body: String, deduplicationKey: String, bypassCooldown: Bool) {}
 }
 
 private struct CoralOrderUpsertReporter {
