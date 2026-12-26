@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 FIND_MATCHES_SQL_PATH = REPO_ROOT / "sql" / "find_matches.sql"
 
 VALID_REL_LEVELS = {"unknown", "acquaintance", "good_contact", "close"}
-VALID_STAGES = {"new", "warming", "need_found", "pitched", "thinking", "client", "partner", "paused"}
+VALID_STAGES = {"new", "warming", "need_found", "pitched", "client", "partner", "declined"}
 VALID_INTERESTS = {"none", "yes", "no"}
 
 

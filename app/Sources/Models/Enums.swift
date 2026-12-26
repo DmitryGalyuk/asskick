@@ -33,21 +33,19 @@ enum ContactStage: String, Codable, CaseIterable, Hashable, DatabaseValueConvert
     case warming
     case needFound = "need_found"
     case pitched
-    case thinking
     case client
     case partner
-    case paused
+    case declined
 
     var sortOrder: Int {
         switch self {
-        case .paused: return 0
+        case .declined: return 0
         case .new: return 1
         case .warming: return 2
         case .needFound: return 3
         case .pitched: return 4
-        case .thinking: return 5
-        case .client: return 6
-        case .partner: return 7
+        case .client: return 5
+        case .partner: return 6
         }
     }
 
@@ -57,10 +55,9 @@ enum ContactStage: String, Codable, CaseIterable, Hashable, DatabaseValueConvert
         case .warming: return "Прогрев"
         case .needFound: return "Потребность"
         case .pitched: return "Предложение"
-        case .thinking: return "Думает"
         case .client: return "Клиент"
         case .partner: return "Партнёр"
-        case .paused: return "Пауза"
+        case .declined: return "Отказ"
         }
     }
 }

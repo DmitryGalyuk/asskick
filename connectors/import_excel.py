@@ -266,7 +266,7 @@ def classify_funnel(
     combined = f"{contact_res or ''} | {meeting_res or ''}".lower()
 
     if already_registered or "уже в корал" in combined:
-        return "acquaintance", "paused", "none", "none", 1
+        return "acquaintance", "warming", "none", "none", 1
 
     rel = "good_contact" if (keep_working or meeting_res) else ("acquaintance" if (contact_res or has_summer_meet) else "unknown")
     stage = "new"
@@ -280,7 +280,7 @@ def classify_funnel(
         stage = "client"
         int_prod = "yes"
     elif any(k in combined for k in ("изучают материалы", "подумаю", "попросил материалы", "попросила материалы", "отправил ссылки", "выслал ссылки", "выслал видео", "интересно")):
-        stage = "thinking" if "подумаю" in combined or "изучают" in combined else "pitched"
+        stage = "pitched"
         if any(k in combined for k in ("бизнес", "партнёрств", "млм")):
             int_bus = "yes"
         if any(k in combined for k in ("продукт", "воду", "детокс", "гидрамакс", "бад", "похуден", "алерги")):
@@ -291,13 +291,13 @@ def classify_funnel(
         stage = "warming"
         rel = "good_contact"
     elif any(k in combined for k in ("не интересно", "нет интереса")):
-        stage = "paused"
+        stage = "declined"
         int_prod = "no"
         int_bus = "no"
     elif contact_res:
         stage = "warming"
 
-    if keep_working and stage in ("new", "warming", "paused"):
+    if keep_working and stage in ("new", "warming"):
         stage = "pitched"
 
     return rel, stage, int_prod, int_bus, dnd

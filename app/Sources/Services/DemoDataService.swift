@@ -116,7 +116,7 @@ enum DemoDataService {
                     countryCode: "RU",
                     city: "Москва",
                     relationshipLevel: .unknown,
-                    stage: .paused,
+                    stage: .warming,
                     interestProduct: .no,
                     interestBusiness: .no,
                     dossierSummary: "Просил не писать до весны — сложный период на работе."

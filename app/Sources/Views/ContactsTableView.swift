@@ -867,6 +867,7 @@ struct ContactsTableView: View {
             let contactId = contact.id
             if existingIDs.contains(contactId) { return false }
             if contact.doNotDisturb { return false }
+            if contact.stage == .declined { return false }
 
             if hasEventLocation && matchEventLocationOnly {
                 let eventCity = Normalization.nilIfBlank(event.city)?.lowercased()
@@ -885,7 +886,7 @@ struct ContactsTableView: View {
 
         return VStack(spacing: 0) {
             HStack {
-                Text("Исключены: сложные контакты и уже добавленные")
+                Text("Исключены: отказы, сложные контакты и уже добавленные")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -1081,10 +1082,9 @@ struct ContactsTableView: View {
         case .warming: return .orange
         case .needFound: return .cyan
         case .pitched: return .indigo
-        case .thinking: return .purple
         case .client: return .green
         case .partner: return .mint
-        case .paused: return .brown
+        case .declined: return .brown
         }
     }
 

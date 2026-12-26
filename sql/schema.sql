@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS contacts (
     relationship_level TEXT NOT NULL DEFAULT 'unknown'
         CHECK (relationship_level IN ('unknown', 'acquaintance', 'good_contact', 'close')),
     stage TEXT NOT NULL DEFAULT 'new'
-        CHECK (stage IN ('new', 'warming', 'need_found', 'pitched', 'thinking', 'client', 'partner', 'paused')),
+        CHECK (stage IN ('new', 'warming', 'need_found', 'pitched', 'client', 'partner', 'declined')),
     interest_product TEXT NOT NULL DEFAULT 'none'
         CHECK (interest_product IN ('none', 'yes', 'no')),
     interest_business TEXT NOT NULL DEFAULT 'none'
