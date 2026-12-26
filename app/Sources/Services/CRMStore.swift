@@ -9,11 +9,6 @@ enum SidebarSelection: Hashable, Sendable {
     case mergeSuggestions
     case event(Int64)
     case allContacts
-    case warmProduct
-    case warmBusiness
-    case clients
-    case partners
-    case stale30Days
     case smartList(Int64)
 }
 

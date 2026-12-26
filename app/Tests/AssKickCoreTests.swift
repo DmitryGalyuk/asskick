@@ -580,7 +580,7 @@ final class AssKickCoreTests: XCTestCase {
 
         var revision = store.contactListRevision
         queueListRefresh("Sidebar refresh")
-        store.sidebarSelection = .warmProduct
+        store.sidebarSelection = .upcomingBirthdays
         XCTAssertFalse(store.hasPendingListRefresh)
         XCTAssertGreaterThan(store.contactListRevision, revision)
 

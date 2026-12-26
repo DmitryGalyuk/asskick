@@ -250,21 +250,6 @@ struct MainSplitView: View {
                     )
                     .tag(SidebarSelection.allContacts)
 
-                    Label("Тёплые (продукт)", systemImage: "heart")
-                        .tag(SidebarSelection.warmProduct)
-
-                    Label("Тёплые (бизнес)", systemImage: "briefcase")
-                        .tag(SidebarSelection.warmBusiness)
-
-                    Label("Клиенты", systemImage: "bag")
-                        .tag(SidebarSelection.clients)
-
-                    Label("Партнёры", systemImage: "star")
-                        .tag(SidebarSelection.partners)
-
-                    Label("Давно не касались (30+ дн.)", systemImage: "clock.arrow.circlepath")
-                        .tag(SidebarSelection.stale30Days)
-
                     ForEach(store.smartLists) { smartList in
                         if let listId = smartList.id {
                             smartListRow(smartList: smartList, listId: listId)

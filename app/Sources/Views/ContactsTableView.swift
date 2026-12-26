@@ -56,11 +56,6 @@ struct ContactsTableView: View {
         case .event(let id):
             return store.events.first(where: { $0.id == id })?.title ?? "Мероприятие"
         case .allContacts: return "Все контакты"
-        case .warmProduct: return "Тёплые (продукт)"
-        case .warmBusiness: return "Тёплые (бизнес)"
-        case .clients: return "Клиенты"
-        case .partners: return "Партнёры"
-        case .stale30Days: return "Давно не касались (30+ дн.)"
         case .smartList(let id):
             return store.smartLists.first(where: { $0.id == id })?.title ?? "Умный список"
         }
@@ -1168,7 +1163,6 @@ private enum ContactListFiltering {
             )
         }
 
-        let staleCutoff = Int64(Date().timeIntervalSince1970) - 30 * 86_400
         var result: [ContactListItem] = []
         result.reserveCapacity(contacts.count)
 
@@ -1180,18 +1174,6 @@ private enum ContactListFiltering {
             switch request.sidebarSelection {
             case .upcomingBirthdays where !request.birthdayContactIDs.contains(contact.id):
                 continue
-            case .warmProduct where contact.interestProduct != .yes:
-                continue
-            case .warmBusiness where contact.interestBusiness != .yes:
-                continue
-            case .clients where contact.stage != .client:
-                continue
-            case .partners where contact.stage != .partner:
-                continue
-            case .stale30Days:
-                if let lastInteractionAt = contact.lastInteractionAt, lastInteractionAt >= staleCutoff {
-                    continue
-                }
             case .smartList where !request.smartListContactIDs.contains(contact.id):
                 continue
             default:

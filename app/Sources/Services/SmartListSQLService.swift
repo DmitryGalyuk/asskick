@@ -173,16 +173,6 @@ enum SmartListSQLService {
         var conditions: [String] = []
 
         switch sidebarSelection {
-        case .warmProduct:
-            conditions.append("c.interest_product = 'yes'")
-        case .warmBusiness:
-            conditions.append("c.interest_business = 'yes'")
-        case .clients:
-            conditions.append("c.stage = 'client'")
-        case .partners:
-            conditions.append("c.stage = 'partner'")
-        case .stale30Days:
-            conditions.append("(c.last_interaction_at IS NULL OR c.last_interaction_at < strftime('%s', 'now', '-30 days'))")
         case .smartList:
             if let baseSQL = Normalization.nilIfBlank(baseSmartListSQL),
                let normalizedBase = try? validateAndNormalize(baseSQL) {
