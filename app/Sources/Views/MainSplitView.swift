@@ -6,6 +6,8 @@ struct MainSplitView: View {
     @Bindable var coralSyncService: CoralOrdersSyncService
     let backupService: DatabaseBackupService
     let taskManager: BackgroundTaskManager
+    let isDevMode: Bool
+    let disableBackgroundTasks: Bool
 
     @State private var isShowingNewContact = false
     @State private var isShowingNewEvent = false
@@ -21,12 +23,16 @@ struct MainSplitView: View {
         store: CRMStore,
         coralSyncService: CoralOrdersSyncService,
         backupService: DatabaseBackupService,
-        taskManager: BackgroundTaskManager
+        taskManager: BackgroundTaskManager,
+        isDevMode: Bool = false,
+        disableBackgroundTasks: Bool = false
     ) {
         self.store = store
         self.coralSyncService = coralSyncService
         self.backupService = backupService
         self.taskManager = taskManager
+        self.isDevMode = isDevMode
+        self.disableBackgroundTasks = disableBackgroundTasks
     }
 
     var body: some View {
@@ -50,6 +56,7 @@ struct MainSplitView: View {
             ContactInspectorView(store: store, inspectorStore: store.inspectorStore)
                 .navigationSplitViewColumnWidth(min: 360, ideal: 440)
         }
+        .navigationTitle(isDevMode ? "AssKick [DEV]" : "AssKick")
         .sheet(isPresented: $isShowingNewContact) {
             NewContactSheet(store: store) { contactId in
                 store.selectContact(contactId)
@@ -68,6 +75,7 @@ struct MainSplitView: View {
             NewEventSheet(store: store, editingEvent: event)
         }
         .task {
+            guard !disableBackgroundTasks else { return }
             taskManager.startScheduler {
                 BackgroundTaskManager.makeMaintenanceCycle(
                     backupService: backupService,

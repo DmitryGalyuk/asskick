@@ -121,34 +121,6 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertNil(SocialHandleNormalizer.normalize("  ", for: .facebook))
     }
 
-    func testSocialHandleMigrationAddsColumnsAndPreservesLegacyContactsInMemory() throws {
-        let queue = try DatabaseQueue()
-        try queue.write { db in
-            let legacySchema = try SQLResourceLoader.loadSQL(named: "schema")
-                .replacingOccurrences(of: "    tiktok_handle TEXT,\n", with: "")
-                .replacingOccurrences(of: "    linkedin_handle TEXT,\n", with: "")
-                .components(separatedBy: .newlines)
-                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("PRAGMA JOURNAL_MODE") }
-                .joined(separator: "\n")
-            try db.execute(sql: legacySchema)
-            try db.execute(
-                sql: "INSERT INTO contacts (full_name, fb_url, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                arguments: ["Existing contact", "https://facebook.com/old.handle", 1, 1]
-            )
-        }
-
-        let migratedManager = try DatabaseManager(dbWriter: queue)
-        try migratedManager.dbWriter.read { db in
-            let columns = try db.columns(in: "contacts").map(\.name)
-            XCTAssertTrue(columns.contains("tiktok_handle"))
-            XCTAssertTrue(columns.contains("linkedin_handle"))
-            XCTAssertTrue(columns.contains("fb_url"))
-            let contact = try Contact.fetchOne(db, key: 1)
-            XCTAssertEqual(contact?.fullName, "Existing contact")
-            XCTAssertEqual(contact?.fbUrl, "https://facebook.com/old.handle")
-        }
-    }
-
     @MainActor
     func testSocialHandleMutationDefersListRefreshAndUpdatesInspector() async throws {
         let contact = try makeStoreContact("Social Contact")
@@ -708,49 +680,7 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(remindersCount, 3)
     }
 
-    // 8. Offer removal migration removes obsolete starter lists and preserves existing contacts
-    func testSmartListsMigrationAndUpgradePreservesData() throws {
-        let seededLists = try dbManager.dbWriter.read { db in
-            try SmartList.order(Column("sort_order").asc).fetchAll(db)
-        }
-        XCTAssertTrue(seededLists.isEmpty)
-
-        // Simulate upgrading an existing v1 database on disk
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("asskick_v1.db")
-
-        do {
-            let pool = try DatabasePool(path: dbURL.path)
-            var v1Migrator = DatabaseMigrator()
-            v1Migrator.registerMigration("v1_initial_schema") { db in
-                let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
-                let executableSQL = rawSchema
-                    .components(separatedBy: .newlines)
-                    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("PRAGMA JOURNAL_MODE") }
-                    .joined(separator: "\n")
-                try db.execute(sql: executableSQL)
-            }
-            try v1Migrator.migrate(pool)
-            try pool.write { db in
-                let now = Int64(Date().timeIntervalSince1970)
-                try db.execute(
-                    sql: "INSERT INTO contacts (full_name, created_at, updated_at) VALUES (?, ?, ?)",
-                    arguments: ["Старый Контакт", now, now]
-                )
-            }
-        }
-
-        let upgradedManager = try DatabaseManager(url: dbURL)
-        let (contacts, lists) = try upgradedManager.dbWriter.read { db in
-            (try Contact.fetchAll(db), try SmartList.fetchAll(db))
-        }
-        XCTAssertEqual(contacts.map(\.fullName), ["Старый Контакт"])
-        XCTAssertTrue(lists.isEmpty)
-    }
-
-    // 9. SQL validator blocks mutating keywords, multiple statements, and invalid result shapes
+    // 8. SQL validator blocks mutating keywords, multiple statements, and invalid result shapes
     func testSmartListSQLValidatorAndSafetyChecks() throws {
         let forbiddenQueries = [
             "DELETE FROM contacts",
@@ -1114,406 +1044,6 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(nextReminderAscending.map(\.id), [betaId, alphaId, gammaId])
     }
 
-    func testOffersMigrationPreservesContactsAndInteractions() throws {
-        let databaseURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AssKick-migration-\(UUID().uuidString).sqlite")
-        defer {
-            try? FileManager.default.removeItem(at: databaseURL)
-            try? FileManager.default.removeItem(atPath: databaseURL.path + "-wal")
-            try? FileManager.default.removeItem(atPath: databaseURL.path + "-shm")
-        }
-
-        do {
-            let legacyDatabase = try DatabaseQueue(path: databaseURL.path)
-            try legacyDatabase.write { db in
-                let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
-                let executableSQL = rawSchema
-                    .components(separatedBy: .newlines)
-                    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("PRAGMA JOURNAL_MODE") }
-                    .joined(separator: "\n")
-                try db.execute(sql: executableSQL)
-                try db.execute(sql: """
-                CREATE TABLE offers (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    offered_at INTEGER NOT NULL,
-                    topic TEXT NOT NULL,
-                    reaction TEXT NOT NULL DEFAULT 'neutral',
-                    note TEXT
-                )
-                """)
-                try db.execute(
-                    sql: "INSERT INTO contacts (full_name, created_at, updated_at) VALUES ('Сохранённый контакт', 1, 1)"
-                )
-                try db.execute(
-                    sql: "INSERT INTO interactions (contact_id, source, type, content, happened_at) VALUES (1, 'manual', 'note', 'Сохранённое касание', 2)"
-                )
-                try db.execute(
-                    sql: "INSERT INTO offers (contact_id, offered_at, topic) VALUES (1, 3, 'Старое предложение')"
-                )
-            }
-        }
-
-        let migratedDatabase = try DatabaseManager(url: databaseURL)
-        try migratedDatabase.dbWriter.read { db in
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'offers'"), 0)
-            XCTAssertEqual(try Contact.fetchCount(db), 1)
-            XCTAssertEqual(try Interaction.fetchCount(db), 1)
-            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT content FROM interactions"), "Сохранённое касание")
-        }
-    }
-
-    func testContactStagesV2MigrationPreservesDataAndConstraints() throws {
-        let databaseURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AssKick-stages-v2-\(UUID().uuidString).sqlite")
-        defer {
-            try? FileManager.default.removeItem(at: databaseURL)
-            try? FileManager.default.removeItem(atPath: databaseURL.path + "-wal")
-            try? FileManager.default.removeItem(atPath: databaseURL.path + "-shm")
-        }
-
-        do {
-            let legacyDatabase = try DatabaseQueue(path: databaseURL.path)
-            try legacyDatabase.write { db in
-                try db.execute(sql: """
-                PRAGMA foreign_keys = ON;
-
-                CREATE TABLE grdb_migrations (
-                    identifier TEXT NOT NULL PRIMARY KEY
-                );
-
-                CREATE TABLE contacts (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    full_name TEXT NOT NULL,
-                    tg_username TEXT,
-                    tg_id TEXT,
-                    wa_jid TEXT,
-                    ig_handle TEXT,
-                    fb_url TEXT,
-                    cc_club_id TEXT,
-                    cc_registered INTEGER NOT NULL DEFAULT 0,
-                    cc_upline_id TEXT,
-                    birth_day INTEGER CHECK (birth_day BETWEEN 1 AND 31),
-                    birth_month INTEGER CHECK (birth_month BETWEEN 1 AND 12),
-                    birth_year INTEGER,
-                    country_code TEXT,
-                    city TEXT,
-                    dossier_summary TEXT,
-                    relationship_level TEXT NOT NULL DEFAULT 'unknown'
-                        CHECK (relationship_level IN ('unknown', 'acquaintance', 'good_contact', 'close')),
-                    stage TEXT NOT NULL DEFAULT 'new'
-                        CHECK (stage IN ('new', 'warming', 'need_found', 'pitched', 'thinking', 'client', 'partner', 'paused')),
-                    interest_product TEXT NOT NULL DEFAULT 'none'
-                        CHECK (interest_product IN ('none', 'yes', 'no')),
-                    interest_business TEXT NOT NULL DEFAULT 'none'
-                        CHECK (interest_business IN ('none', 'yes', 'no')),
-                    do_not_disturb INTEGER NOT NULL DEFAULT 0,
-                    referred_by_contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
-                    extra_json TEXT NOT NULL DEFAULT '{}',
-                    last_interaction_at INTEGER,
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
-                );
-
-                ALTER TABLE contacts ADD COLUMN tiktok_handle TEXT;
-                ALTER TABLE contacts ADD COLUMN linkedin_handle TEXT;
-
-                CREATE INDEX idx_contacts_tg_username ON contacts(tg_username);
-                CREATE INDEX idx_contacts_tg_id ON contacts(tg_id);
-                CREATE INDEX idx_contacts_wa_jid ON contacts(wa_jid);
-                CREATE INDEX idx_contacts_ig_handle ON contacts(ig_handle);
-                CREATE INDEX idx_contacts_cc_club_id ON contacts(cc_club_id);
-                CREATE INDEX idx_contacts_birthday ON contacts(birth_month, birth_day);
-                CREATE INDEX idx_contacts_stage ON contacts(stage);
-
-                CREATE TRIGGER trg_contacts_normalize_insert
-                AFTER INSERT ON contacts
-                BEGIN
-                    UPDATE contacts
-                    SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
-                        ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
-                    WHERE id = NEW.id;
-                END;
-
-                CREATE TRIGGER trg_contacts_normalize_update
-                AFTER UPDATE OF tg_username, ig_handle ON contacts
-                BEGIN
-                    UPDATE contacts
-                    SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
-                        ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
-                    WHERE id = NEW.id;
-                END;
-
-                CREATE TABLE contact_phones (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    phone_e164 TEXT NOT NULL UNIQUE,
-                    phone_digits TEXT NOT NULL UNIQUE,
-                    label TEXT DEFAULT 'mobile'
-                );
-
-                CREATE TABLE merge_suggestions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    contact_id_a INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    contact_id_b INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    confidence INTEGER NOT NULL,
-                    match_reason TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'merged', 'dismissed')),
-                    created_at INTEGER NOT NULL,
-                    UNIQUE(contact_id_a, contact_id_b)
-                );
-
-                CREATE TABLE interactions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    source TEXT NOT NULL,
-                    type TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    happened_at INTEGER NOT NULL,
-                    is_meaningful_touch INTEGER NOT NULL DEFAULT 1,
-                    external_hash TEXT UNIQUE
-                );
-
-                CREATE TABLE events (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    event_type TEXT NOT NULL CHECK (event_type IN ('webinar_meeting', 'marathon')),
-                    format TEXT NOT NULL DEFAULT 'online' CHECK (format IN ('online', 'offline')),
-                    country_code TEXT,
-                    city TEXT,
-                    starts_at INTEGER,
-                    ends_at INTEGER,
-                    description TEXT,
-                    is_active INTEGER NOT NULL DEFAULT 1,
-                    created_at INTEGER NOT NULL
-                );
-
-                CREATE TABLE event_participants (
-                    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    status TEXT NOT NULL DEFAULT 'candidate',
-                    updated_at INTEGER NOT NULL,
-                    PRIMARY KEY (event_id, contact_id)
-                );
-
-                CREATE TABLE reminders (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    due_at INTEGER NOT NULL,
-                    title TEXT NOT NULL,
-                    is_done INTEGER NOT NULL DEFAULT 0,
-                    source TEXT NOT NULL DEFAULT 'manual',
-                    created_at INTEGER NOT NULL
-                );
-
-                CREATE TABLE smart_lists (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    icon TEXT NOT NULL DEFAULT 'line.3.horizontal.decrease.circle',
-                    sql_query TEXT NOT NULL,
-                    sort_order INTEGER NOT NULL DEFAULT 0,
-                    created_at INTEGER NOT NULL
-                );
-
-                CREATE TABLE coral_orders (
-                    order_id TEXT PRIMARY KEY,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    member_id INTEGER NOT NULL,
-                    period_month TEXT NOT NULL,
-                    operating_day TEXT,
-                    amount REAL NOT NULL DEFAULT 0,
-                    currency TEXT NOT NULL DEFAULT '',
-                    points REAL NOT NULL DEFAULT 0,
-                    synced_at TEXT NOT NULL
-                );
-
-                CREATE TABLE coral_order_items (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    order_id TEXT NOT NULL REFERENCES coral_orders(order_id) ON DELETE CASCADE,
-                    product_code TEXT,
-                    product_name TEXT NOT NULL,
-                    quantity REAL,
-                    amount REAL,
-                    points REAL
-                );
-
-                CREATE VIRTUAL TABLE search_index USING fts5(
-                    entity_type UNINDEXED,
-                    entity_id UNINDEXED,
-                    contact_id UNINDEXED,
-                    content
-                );
-                """)
-
-                let priorMigrations = [
-                    "v1_initial_schema",
-                    "v2_smart_lists",
-                    "v3_contact_detail_indexes",
-                    "v4_drop_offers",
-                    "v5_search_normalizer_rebuild",
-                    "v6_event_end_date",
-                    "v7_coral_orders",
-                    "v8_social_handles"
-                ]
-                for id in priorMigrations {
-                    try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES (?)", arguments: [id])
-                }
-
-                // Verify legacy column order truly puts tiktok_handle and linkedin_handle at the end.
-                let legacyCols = try db.columns(in: "contacts").map(\.name)
-                XCTAssertEqual(legacyCols.suffix(2), ["tiktok_handle", "linkedin_handle"])
-
-                let seedContacts: [(Int64, String, String, Int, Int64?, String, String)] = [
-                    (1, "New Contact", "new", 0, nil, "tt_new", "li_new"),
-                    (2, "Warming Contact", "warming", 0, 1, "tt_warm", "li_warm"),
-                    (3, "Need Found Contact", "need_found", 0, 2, "tt_need", "li_need"),
-                    (4, "Pitched Contact", "pitched", 0, 1, "tt_pitch", "li_pitch"),
-                    (5, "Thinking Contact", "thinking", 0, 4, "tt_think", "li_think"),
-                    (6, "Client Contact", "client", 0, 5, "tt_client", "li_client"),
-                    (7, "Partner Contact", "partner", 0, 6, "tt_partner", "li_partner"),
-                    (8, "Paused Active", "paused", 0, 4, "tt_paused0", "li_paused0"),
-                    (9, "Paused DND", "paused", 1, 7, "tt_paused1", "li_paused1")
-                ]
-
-                for (id, name, stage, dnd, refId, tiktok, linkedin) in seedContacts {
-                    try db.execute(
-                        sql: """
-                        INSERT INTO contacts (
-                            id, full_name, tg_username, ig_handle, fb_url, cc_club_id, cc_registered, cc_upline_id,
-                            birth_day, birth_month, birth_year, country_code, city, dossier_summary,
-                            relationship_level, stage, interest_product, interest_business, do_not_disturb,
-                            referred_by_contact_id, extra_json, last_interaction_at, created_at, updated_at,
-                            tiktok_handle, linkedin_handle
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        arguments: [
-                            id, name, "tg_\(id)", "ig_\(id)", "https://fb.example/\(id)", "CC\(id)", 1, "UP\(id)",
-                            10, 5, 1990, "PL", "Warsaw", "Dossier \(id)",
-                            "good_contact", stage, "yes", "none", dnd,
-                            refId, "{\"k\":\(id)}", 100 + id, 1000 + id, 2000 + id,
-                            tiktok, linkedin
-                        ]
-                    )
-                }
-
-                try db.execute(sql: "INSERT INTO contact_phones (contact_id, phone_e164, phone_digits) VALUES (5, '+48500111222', '48500111222')")
-                try db.execute(sql: "INSERT INTO merge_suggestions (contact_id_a, contact_id_b, confidence, match_reason, created_at) VALUES (5, 8, 60, 'name', 1000)")
-                try db.execute(sql: "INSERT INTO interactions (contact_id, source, type, content, happened_at) VALUES (9, 'manual', 'note', 'Keep me', 1005)")
-                try db.execute(sql: "INSERT INTO events (id, title, event_type, format, created_at) VALUES (1, 'Summit', 'webinar_meeting', 'online', 1000)")
-                try db.execute(sql: "INSERT INTO event_participants (event_id, contact_id, status, updated_at) VALUES (1, 5, 'invited', 1010)")
-                try db.execute(sql: "INSERT INTO reminders (contact_id, due_at, title, created_at) VALUES (8, 5000, 'Follow up', 1000)")
-                try db.execute(sql: "INSERT INTO coral_orders (order_id, contact_id, member_id, period_month, amount, currency, points, synced_at) VALUES ('ORD-1', 6, 12345, '2026-12', 99.5, 'EUR', 50.0, '2026-12-01T00:00:00Z')")
-                try db.execute(sql: "INSERT INTO coral_order_items (order_id, product_code, product_name, quantity, amount, points) VALUES ('ORD-1', 'P-1', 'Coral Mine', 2, 40.0, 20.0)")
-            }
-        }
-
-        let migratedDatabase = try DatabaseManager(url: databaseURL)
-        try migratedDatabase.dbWriter.read { db in
-            // Foreign key integrity across all tables including self-FK and coral_orders.
-            let fkViolations = try Row.fetchAll(db, sql: "PRAGMA foreign_key_check")
-            XCTAssertTrue(fkViolations.isEmpty, "Unexpected FK violations: \(fkViolations)")
-
-            let expected: [(Int64, String, Int, Int64?, String, String, String)] = [
-                (1, "new", 0, nil, "tt_new", "li_new", "Dossier 1"),
-                (2, "warming", 0, 1, "tt_warm", "li_warm", "Dossier 2"),
-                (3, "need_found", 0, 2, "tt_need", "li_need", "Dossier 3"),
-                (4, "pitched", 0, 1, "tt_pitch", "li_pitch", "Dossier 4"),
-                (5, "pitched", 0, 4, "tt_think", "li_think", "Dossier 5"),
-                (6, "client", 0, 5, "tt_client", "li_client", "Dossier 6"),
-                (7, "partner", 0, 6, "tt_partner", "li_partner", "Dossier 7"),
-                (8, "pitched", 0, 4, "tt_paused0", "li_paused0", "Dossier 8"),
-                (9, "pitched", 1, 7, "tt_paused1", "li_paused1", "Dossier 9")
-            ]
-
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM contacts"), expected.count)
-            for (id, stage, dnd, refId, tiktok, linkedin, dossier) in expected {
-                let row = try XCTUnwrap(Row.fetchOne(db, sql: "SELECT * FROM contacts WHERE id = ?", arguments: [id]))
-                XCTAssertEqual(row["stage"] as String?, stage)
-                XCTAssertEqual(row["do_not_disturb"] as Int?, dnd)
-                XCTAssertEqual(row["referred_by_contact_id"] as Int64?, refId)
-                XCTAssertEqual(row["tiktok_handle"] as String?, tiktok)
-                XCTAssertEqual(row["linkedin_handle"] as String?, linkedin)
-                XCTAssertEqual(row["dossier_summary"] as String?, dossier)
-                XCTAssertEqual(row["cc_club_id"] as String?, "CC\(id)")
-                XCTAssertEqual(row["tg_username"] as String?, "tg_\(id)")
-                XCTAssertEqual(row["ig_handle"] as String?, "ig_\(id)")
-                XCTAssertEqual(row["country_code"] as String?, "PL")
-                XCTAssertEqual(row["city"] as String?, "Warsaw")
-                XCTAssertEqual(row["birth_day"] as Int?, 10)
-                XCTAssertEqual(row["birth_month"] as Int?, 5)
-                XCTAssertEqual(row["birth_year"] as Int?, 1990)
-                XCTAssertEqual(row["relationship_level"] as String?, "good_contact")
-                XCTAssertEqual(row["interest_product"] as String?, "yes")
-                XCTAssertEqual(row["interest_business"] as String?, "none")
-                XCTAssertEqual(row["extra_json"] as String?, "{\"k\":\(id)}")
-                XCTAssertEqual(row["last_interaction_at"] as Int64?, 100 + id)
-                XCTAssertEqual(row["created_at"] as Int64?, 1000 + id)
-                XCTAssertEqual(row["updated_at"] as Int64?, 2000 + id)
-            }
-
-            // Related rows in every dependent table must remain intact.
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM contact_phones"), 1)
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM merge_suggestions"), 1)
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM interactions"), 1)
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM event_participants"), 1)
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM reminders"), 1)
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM coral_orders"), 1)
-            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM coral_order_items"), 1)
-
-            // All 7 indexes and both normalization triggers must exist.
-            let expectedIndexes: Set<String> = [
-                "idx_contacts_tg_username",
-                "idx_contacts_tg_id",
-                "idx_contacts_wa_jid",
-                "idx_contacts_ig_handle",
-                "idx_contacts_cc_club_id",
-                "idx_contacts_birthday",
-                "idx_contacts_stage"
-            ]
-            let actualIndexes = Set(try String.fetchAll(
-                db,
-                sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'contacts'"
-            ))
-            XCTAssertTrue(expectedIndexes.isSubset(of: actualIndexes), "Missing indexes: \(expectedIndexes.subtracting(actualIndexes))")
-
-            let expectedTriggers: Set<String> = [
-                "trg_contacts_normalize_insert",
-                "trg_contacts_normalize_update"
-            ]
-            let actualTriggers = Set(try String.fetchAll(
-                db,
-                sql: "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'contacts'"
-            ))
-            XCTAssertEqual(actualTriggers, expectedTriggers)
-        }
-
-        // CHECK constraint and normalization trigger behavior after migration.
-        try migratedDatabase.dbWriter.write { db in
-            try db.execute(
-                sql: "INSERT INTO contacts (id, full_name, tg_username, ig_handle, stage, created_at, updated_at) VALUES (100, 'Declined User', '@Name', '@InstaName', 'declined', 1, 1)"
-            )
-            let inserted = try XCTUnwrap(Row.fetchOne(db, sql: "SELECT stage, tg_username, ig_handle FROM contacts WHERE id = 100"))
-            XCTAssertEqual(inserted["stage"] as String?, "declined")
-            XCTAssertEqual(inserted["tg_username"] as String?, "name")
-            XCTAssertEqual(inserted["ig_handle"] as String?, "instaname")
-
-            try db.execute(
-                sql: "UPDATE contacts SET tg_username = '@UpdatedHandle', ig_handle = '@UpdatedIG' WHERE id = 100"
-            )
-            let updated = try XCTUnwrap(Row.fetchOne(db, sql: "SELECT tg_username, ig_handle FROM contacts WHERE id = 100"))
-            XCTAssertEqual(updated["tg_username"] as String?, "updatedhandle")
-            XCTAssertEqual(updated["ig_handle"] as String?, "updatedig")
-
-            XCTAssertThrowsError(try db.execute(
-                sql: "INSERT INTO contacts (full_name, stage, created_at, updated_at) VALUES ('Bad Thinking', 'thinking', 1, 1)"
-            ))
-            XCTAssertThrowsError(try db.execute(
-                sql: "INSERT INTO contacts (full_name, stage, created_at, updated_at) VALUES ('Bad Paused', 'paused', 1, 1)"
-            ))
-        }
-    }
-
     func testDeclinedStageSQLFilteringAndSortOrder() throws {
         XCTAssertEqual(ContactStage.allCases.count, 7)
         XCTAssertEqual(ContactStage.declined.sortOrder, 0)
@@ -1621,6 +1151,180 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(saved.first { $0.id == poland.id }?.countryCode, "PL")
         XCTAssertEqual(saved.first { $0.id == kazakhstan.id }?.countryCode, "KZ")
         XCTAssertEqual(saved.first { $0.id == preserved.id }?.countryCode, "BY")
+    }
+
+    func testFreshBootstrapCreatesSchemaSeedsEnumsAndRecordsVersion() throws {
+        try dbManager.dbWriter.read { db in
+            let tables = Set(try String.fetchAll(
+                db,
+                sql: "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ))
+            let expectedTables: Set<String> = [
+                "schema_migrations",
+                "relationship_levels",
+                "contact_stages",
+                "interest_statuses",
+                "merge_suggestion_statuses",
+                "event_types",
+                "event_formats",
+                "participant_statuses",
+                "interaction_sources",
+                "interaction_types",
+                "contacts",
+                "contact_phones",
+                "merge_suggestions",
+                "interactions",
+                "events",
+                "event_participants",
+                "reminders",
+                "smart_lists",
+                "coral_orders",
+                "coral_order_items",
+                "search_index"
+            ]
+            XCTAssertTrue(expectedTables.isSubset(of: tables), "Missing tables: \(expectedTables.subtracting(tables))")
+
+            let latestVersion = try String.fetchOne(
+                db,
+                sql: "SELECT identifier FROM schema_migrations ORDER BY id DESC LIMIT 1"
+            )
+            XCTAssertEqual(latestVersion, DatabaseManager.expectedSchemaVersion)
+
+            let transactionalTables = ["contacts", "merge_suggestions", "events", "event_participants", "interactions"]
+            for table in transactionalTables {
+                let ddl = try String.fetchOne(
+                    db,
+                    sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    arguments: [table]
+                ) ?? ""
+                XCTAssertFalse(ddl.uppercased().contains(" IN ('"), "Unexpected inline enum CHECK in \(table): \(ddl)")
+            }
+        }
+    }
+
+    func testSwiftEnumsMatchSeededLookupTables() throws {
+        try dbManager.dbWriter.read { db in
+            func codes(in table: String) throws -> Set<String> {
+                Set(try String.fetchAll(db, sql: "SELECT code FROM \(table)"))
+            }
+
+            XCTAssertEqual(try codes(in: "relationship_levels"), Set(RelationshipLevel.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "contact_stages"), Set(ContactStage.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "interest_statuses"), Set(InterestStatus.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "merge_suggestion_statuses"), Set(MergeSuggestionStatus.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "event_types"), Set(EventType.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "event_formats"), Set(EventFormat.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "participant_statuses"), Set(ParticipantStatus.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "interaction_sources"), Set(InteractionSource.allCases.map(\.rawValue)))
+            XCTAssertEqual(try codes(in: "interaction_types"), Set(InteractionType.allCases.map(\.rawValue)))
+        }
+    }
+
+    func testShortVersionTagExtraction() {
+        XCTAssertEqual(DatabaseManager.shortVersionTag(for: "v10_enum_lookup_tables"), "v10")
+        XCTAssertEqual(DatabaseManager.shortVersionTag(for: "v9_foo"), "v9")
+        XCTAssertEqual(DatabaseManager.shortVersionTag(for: "v100"), "v100")
+        XCTAssertNil(DatabaseManager.shortVersionTag(for: "10_enum"))
+        XCTAssertNil(DatabaseManager.shortVersionTag(for: "v_invalid"))
+        XCTAssertNil(DatabaseManager.shortVersionTag(for: "v10extra"))
+        XCTAssertNil(DatabaseManager.shortVersionTag(for: ""))
+    }
+
+    func testResolveDatabaseURLSupportsDbFlagAndRejectsMissingValue() throws {
+        let cwd = URL(fileURLWithPath: "/tmp/asskick-cwd", isDirectory: true)
+        XCTAssertEqual(
+            try DatabaseManager.resolveDatabaseURL(arguments: ["AssKick"], currentDirectoryURL: cwd),
+            DatabaseManager.defaultDatabaseURL
+        )
+        XCTAssertEqual(
+            try DatabaseManager.resolveDatabaseURL(arguments: ["AssKick", "--db", "/tmp/dev.db"], currentDirectoryURL: cwd).path,
+            "/tmp/dev.db"
+        )
+        XCTAssertEqual(
+            try DatabaseManager.resolveDatabaseURL(arguments: ["AssKick", "--db=/tmp/dev-eq.db"], currentDirectoryURL: cwd).path,
+            "/tmp/dev-eq.db"
+        )
+        XCTAssertEqual(
+            try DatabaseManager.resolveDatabaseURL(arguments: ["AssKick", "--db", "local/dev.db"], currentDirectoryURL: cwd).path,
+            cwd.appendingPathComponent("local/dev.db").standardizedFileURL.path
+        )
+        let expandedHome = ("~/dev-asskick.db" as NSString).expandingTildeInPath
+        XCTAssertEqual(
+            try DatabaseManager.resolveDatabaseURL(arguments: ["AssKick", "--db", "~/dev-asskick.db"], currentDirectoryURL: cwd).path,
+            URL(fileURLWithPath: expandedHome).standardizedFileURL.path
+        )
+
+        for badArgs in [
+            ["AssKick", "--db"],
+            ["AssKick", "--db", "   "],
+            ["AssKick", "--db="],
+            ["AssKick", "--db=  "]
+        ] {
+            XCTAssertThrowsError(try DatabaseManager.resolveDatabaseURL(arguments: badArgs, currentDirectoryURL: cwd)) { error in
+                guard case AssKick.DatabaseError.invalidDatabaseArgument = error else {
+                    return XCTFail("Expected invalidDatabaseArgument for \(badArgs), got \(error)")
+                }
+            }
+        }
+
+        XCTAssertFalse(dbManager.isCustomDatabase)
+        let devDir = FileManager.default.temporaryDirectory.appendingPathComponent("asskick-custom-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: devDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: devDir) }
+        let devDB = try DatabaseManager(url: devDir.appendingPathComponent("dev.db"))
+        XCTAssertTrue(devDB.isCustomDatabase)
+    }
+
+    func testExistingDatabaseVersionMismatchThrowsWithoutModifyingData() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("asskick-mismatch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // Case 1: Legacy grdb_migrations database without schema_migrations.
+        let legacyURL = tempDir.appendingPathComponent("legacy.db")
+        do {
+            let queue = try DatabaseQueue(path: legacyURL.path)
+            try queue.write { db in
+                try db.execute(sql: """
+                    CREATE TABLE grdb_migrations (identifier TEXT PRIMARY KEY);
+                    INSERT INTO grdb_migrations VALUES ('v9_contact_stages_v2');
+                    CREATE TABLE contacts (id INTEGER PRIMARY KEY, full_name TEXT NOT NULL);
+                    INSERT INTO contacts VALUES (1, 'Legacy Row');
+                """)
+            }
+        }
+        XCTAssertThrowsError(try DatabaseManager(url: legacyURL)) { error in
+            guard case AssKick.DatabaseError.schemaVersionMismatch(let actual, let expected) = error else {
+                return XCTFail("Expected schemaVersionMismatch, got \(error)")
+            }
+            XCTAssertEqual(actual, "grdb_migrations (legacy)")
+            XCTAssertEqual(expected, DatabaseManager.expectedSchemaVersion)
+        }
+        let legacyCheck = try DatabaseQueue(path: legacyURL.path)
+        XCTAssertEqual(try legacyCheck.read { db in try String.fetchOne(db, sql: "SELECT full_name FROM contacts WHERE id = 1") }, "Legacy Row")
+
+        // Case 2: Outdated or future schema_migrations identifier.
+        let outdatedURL = tempDir.appendingPathComponent("outdated.db")
+        do {
+            let queue = try DatabaseQueue(path: outdatedURL.path)
+            try queue.write { db in
+                try db.execute(sql: """
+                    CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, identifier TEXT NOT NULL UNIQUE, applied_at INTEGER NOT NULL);
+                    INSERT INTO schema_migrations (identifier, applied_at) VALUES ('v999_future', 1);
+                    CREATE TABLE contacts (id INTEGER PRIMARY KEY, full_name TEXT NOT NULL);
+                    INSERT INTO contacts VALUES (1, 'Preserved Row');
+                """)
+            }
+        }
+        XCTAssertThrowsError(try DatabaseManager(url: outdatedURL)) { error in
+            guard case AssKick.DatabaseError.schemaVersionMismatch(let actual, let expected) = error else {
+                return XCTFail("Expected schemaVersionMismatch, got \(error)")
+            }
+            XCTAssertEqual(actual, "v999_future")
+            XCTAssertEqual(expected, DatabaseManager.expectedSchemaVersion)
+        }
+        let outdatedCheck = try DatabaseQueue(path: outdatedURL.path)
+        XCTAssertEqual(try outdatedCheck.read { db in try String.fetchOne(db, sql: "SELECT full_name FROM contacts WHERE id = 1") }, "Preserved Row")
     }
 
     private func makeStoreContact(_ name: String) throws -> Contact {

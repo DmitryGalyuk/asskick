@@ -1,7 +1,89 @@
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
--- 1. Core Contacts Table
+-- 0. Schema Version Metadata
+-- @table-kind: meta
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    identifier TEXT NOT NULL UNIQUE,
+    applied_at INTEGER NOT NULL
+);
+
+-- 1. Enum Lookup Tables
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS relationship_levels (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS contact_stages (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS interest_statuses (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS merge_suggestion_statuses (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS event_types (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS event_formats (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS participant_statuses (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS interaction_sources (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- @table-kind: enum
+CREATE TABLE IF NOT EXISTS interaction_types (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- 2. Core Contacts Table
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     full_name TEXT NOT NULL,
@@ -32,13 +114,13 @@ CREATE TABLE IF NOT EXISTS contacts (
 
     -- Relationship & Funnel Status
     relationship_level TEXT NOT NULL DEFAULT 'unknown'
-        CHECK (relationship_level IN ('unknown', 'acquaintance', 'good_contact', 'close')),
+        REFERENCES relationship_levels(code) ON UPDATE CASCADE,
     stage TEXT NOT NULL DEFAULT 'new'
-        CHECK (stage IN ('new', 'warming', 'need_found', 'pitched', 'client', 'partner', 'declined')),
+        REFERENCES contact_stages(code) ON UPDATE CASCADE,
     interest_product TEXT NOT NULL DEFAULT 'none'
-        CHECK (interest_product IN ('none', 'yes', 'no')),
+        REFERENCES interest_statuses(code) ON UPDATE CASCADE,
     interest_business TEXT NOT NULL DEFAULT 'none'
-        CHECK (interest_business IN ('none', 'yes', 'no')),
+        REFERENCES interest_statuses(code) ON UPDATE CASCADE,
     do_not_disturb INTEGER NOT NULL DEFAULT 0,
 
     -- Referral Link
@@ -78,7 +160,8 @@ BEGIN
     WHERE id = NEW.id;
 END;
 
--- 2. Normalized Phones (1-to-many for deduplication)
+-- 3. Normalized Phones (1-to-many for deduplication)
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS contact_phones (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
@@ -90,24 +173,27 @@ CREATE TABLE IF NOT EXISTS contact_phones (
 CREATE INDEX IF NOT EXISTS idx_contact_phones_contact_id ON contact_phones(contact_id);
 CREATE INDEX IF NOT EXISTS idx_contact_phones_suffix ON contact_phones(SUBSTR(phone_digits, -9));
 
--- 3. Potential Duplicate Pairs (populated by batch connectors for user review)
+-- 4. Potential Duplicate Pairs (populated by batch connectors for user review)
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS merge_suggestions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contact_id_a INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
     contact_id_b INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
     confidence INTEGER NOT NULL,
     match_reason TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'merged', 'dismissed')),
+    status TEXT NOT NULL DEFAULT 'pending'
+        REFERENCES merge_suggestion_statuses(code) ON UPDATE CASCADE,
     created_at INTEGER NOT NULL,
     UNIQUE(contact_id_a, contact_id_b)
 );
 
--- 4. Unified Interactions & Touches Timeline
+-- 5. Unified Interactions & Touches Timeline
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS interactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    source TEXT NOT NULL, -- 'telegram', 'whatsapp', 'instagram', 'facebook', 'manual', 'apple_notes', 'excel', 'cc_api'
-    type TEXT NOT NULL,   -- 'message_in', 'message_out', 'like_comment', 'like', 'comment', 'call', 'meeting', 'note', 'order_event'
+    source TEXT NOT NULL REFERENCES interaction_sources(code) ON UPDATE CASCADE, -- see interaction_sources
+    type TEXT NOT NULL REFERENCES interaction_types(code) ON UPDATE CASCADE,     -- see interaction_types
     content TEXT NOT NULL,
     happened_at INTEGER NOT NULL,
     is_meaningful_touch INTEGER NOT NULL DEFAULT 1,
@@ -117,12 +203,13 @@ CREATE TABLE IF NOT EXISTS interactions (
 CREATE INDEX IF NOT EXISTS idx_interactions_contact_id ON interactions(contact_id, happened_at DESC);
 CREATE INDEX IF NOT EXISTS idx_interactions_happened_at ON interactions(happened_at DESC);
 
--- 5. Events & Marathons
+-- 6. Events & Marathons
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
-    event_type TEXT NOT NULL CHECK (event_type IN ('webinar_meeting', 'marathon')),
-    format TEXT NOT NULL DEFAULT 'online' CHECK (format IN ('online', 'offline')),
+    event_type TEXT NOT NULL REFERENCES event_types(code) ON UPDATE CASCADE,
+    format TEXT NOT NULL DEFAULT 'online' REFERENCES event_formats(code) ON UPDATE CASCADE,
     country_code TEXT,
     city TEXT,
     starts_at INTEGER,
@@ -132,17 +219,20 @@ CREATE TABLE IF NOT EXISTS events (
     created_at INTEGER NOT NULL
 );
 
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS event_participants (
     event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    status TEXT NOT NULL DEFAULT 'candidate',
+    status TEXT NOT NULL DEFAULT 'candidate'
+        REFERENCES participant_statuses(code) ON UPDATE CASCADE,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (event_id, contact_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_event_participants_contact_id ON event_participants(contact_id);
 
--- 6. Actionable Tasks & Reminders (Exportable to Apple Calendar .ics)
+-- 7. Actionable Tasks & Reminders (Exportable to Apple Calendar .ics)
+-- @table-kind: transactional
 CREATE TABLE IF NOT EXISTS reminders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
@@ -156,7 +246,53 @@ CREATE TABLE IF NOT EXISTS reminders (
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(is_done, due_at);
 CREATE INDEX IF NOT EXISTS idx_reminders_contact_id ON reminders(contact_id, is_done, due_at);
 
--- 7. Full-Text Search Index (FTS5)
+-- 8. Saved Smart Lists
+-- @table-kind: transactional
+CREATE TABLE IF NOT EXISTS smart_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT 'line.3.horizontal.decrease.circle',
+    sql_query TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+-- 9. Coral Club Orders Cache
+-- @table-kind: transactional
+CREATE TABLE IF NOT EXISTS coral_orders (
+    order_id TEXT PRIMARY KEY,
+    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    member_id INTEGER NOT NULL,
+    period_month TEXT NOT NULL,
+    operating_day TEXT,
+    amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT '',
+    points REAL NOT NULL DEFAULT 0,
+    synced_at TEXT NOT NULL
+);
+
+-- @table-kind: transactional
+CREATE TABLE IF NOT EXISTS coral_order_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id TEXT NOT NULL REFERENCES coral_orders(order_id) ON DELETE CASCADE,
+    product_code TEXT,
+    product_name TEXT NOT NULL,
+    quantity REAL,
+    amount REAL,
+    points REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_coral_orders_contact_period
+    ON coral_orders (contact_id, period_month DESC, operating_day DESC);
+CREATE INDEX IF NOT EXISTS idx_coral_orders_member_period
+    ON coral_orders (member_id, period_month DESC, operating_day DESC);
+CREATE INDEX IF NOT EXISTS idx_coral_orders_period
+    ON coral_orders (period_month DESC);
+CREATE INDEX IF NOT EXISTS idx_coral_order_items_order_id
+    ON coral_order_items (order_id);
+
+-- 10. Full-Text Search Index (FTS5)
+-- @table-kind: index
 CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
     entity_type UNINDEXED, -- 'contact' or 'interaction'
     entity_id UNINDEXED,

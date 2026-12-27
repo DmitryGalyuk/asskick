@@ -8,6 +8,8 @@ enum DatabaseError: LocalizedError {
     case sqlResourceNotFound(String)
     case invalidContactID
     case invalidSocialHandle(String)
+    case schemaVersionMismatch(actual: String?, expected: String)
+    case invalidDatabaseArgument(String)
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +19,11 @@ enum DatabaseError: LocalizedError {
             return "Contact ID is missing after database operation."
         case .invalidSocialHandle(let platform):
             return "Не удалось распознать хендл \(platform)."
+        case .schemaVersionMismatch(let actual, let expected):
+            let actualText = actual ?? "неизвестна"
+            return "Версия схемы базы данных (\(actualText)) не совпадает с ожидаемой версией приложения (\(expected)).\n\nЗакройте AssKick и выполните `make release`, чтобы создать резервную копию и применить migrations/pending/\(expected).sql."
+        case .invalidDatabaseArgument(let message):
+            return message
         }
     }
 }
@@ -35,8 +42,12 @@ enum SQLResourceLoader {
     }
 }
 
-/// Manages SQLite storage, migrations, FTS5 search synchronization, and core writes.
+/// Manages SQLite storage, fresh schema bootstrap, version checks, FTS5 search synchronization, and core writes.
 final class DatabaseManager {
+    static let expectedSchemaVersion = "v10_enum_lookup_tables"
+
+    private static let shortVersionRegex = try! NSRegularExpression(pattern: #"^(v\d+)(?:_|$)"#)
+
     static let shared: DatabaseManager = {
         do {
             return try DatabaseManager()
@@ -46,6 +57,12 @@ final class DatabaseManager {
     }()
 
     let dbWriter: any DatabaseWriter
+    let databaseURL: URL?
+
+    var isCustomDatabase: Bool {
+        guard let databaseURL else { return false }
+        return databaseURL.standardizedFileURL != Self.defaultDatabaseURL.standardizedFileURL
+    }
 
     /// Default persistent database path: `~/Library/Application Support/AssKick/asskick.db`.
     static var defaultDatabaseURL: URL {
@@ -53,6 +70,84 @@ final class DatabaseManager {
         return appSupport
             .appendingPathComponent("AssKick", isDirectory: true)
             .appendingPathComponent("asskick.db")
+    }
+
+    /// Extracts the leading `v<N>` short tag from a migration identifier (e.g. `v10_enum_lookup_tables` -> `v10`).
+    static func shortVersionTag(for identifier: String) -> String? {
+        let fullRange = NSRange(location: 0, length: identifier.utf16.count)
+        guard let match = shortVersionRegex.firstMatch(in: identifier, range: fullRange),
+              match.numberOfRanges >= 2,
+              let range = Range(match.range(at: 1), in: identifier) else {
+            return nil
+        }
+        return String(identifier[range])
+    }
+
+    /// Resolves the database URL from CLI arguments (`--db <path>` or `--db=<path>`), falling back to `defaultDatabaseURL`.
+    static func resolveDatabaseURL(
+        arguments: [String] = CommandLine.arguments,
+        currentDirectoryURL: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    ) throws -> URL {
+        var idx = 1
+        while idx < arguments.count {
+            let arg = arguments[idx]
+            if arg == "--db" {
+                guard idx + 1 < arguments.count else {
+                    throw DatabaseError.invalidDatabaseArgument(
+                        "Аргумент --db указан без пути к файлу базы данных."
+                    )
+                }
+                let rawPath = arguments[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !rawPath.isEmpty else {
+                    throw DatabaseError.invalidDatabaseArgument(
+                        "Аргумент --db содержит пустой путь к файлу базы данных."
+                    )
+                }
+                return normalizeDatabasePath(rawPath, relativeTo: currentDirectoryURL)
+            } else if arg.hasPrefix("--db=") {
+                let rawPath = String(arg.dropFirst("--db=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !rawPath.isEmpty else {
+                    throw DatabaseError.invalidDatabaseArgument(
+                        "Аргумент --db= содержит пустой путь к файлу базы данных."
+                    )
+                }
+                return normalizeDatabasePath(rawPath, relativeTo: currentDirectoryURL)
+            }
+            idx += 1
+        }
+        return defaultDatabaseURL
+    }
+
+    private static func normalizeDatabasePath(_ rawPath: String, relativeTo currentDirectoryURL: URL) -> URL {
+        let expanded = (rawPath as NSString).expandingTildeInPath
+        if expanded.hasPrefix("/") {
+            return URL(fileURLWithPath: expanded).standardizedFileURL
+        }
+        return URL(fileURLWithPath: expanded, relativeTo: currentDirectoryURL).standardizedFileURL
+    }
+
+    /// Reads the latest applied schema identifier from a SQLite file in read-only mode.
+    static func readSchemaVersion(from fileURL: URL) throws -> String {
+        var config = Configuration()
+        config.readonly = true
+        let queue = try DatabaseQueue(path: fileURL.path, configuration: config)
+        let version: String? = try queue.read { db in
+            let hasSchemaMigrations = try Bool.fetchOne(
+                db,
+                sql: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations')"
+            ) ?? false
+            guard hasSchemaMigrations else {
+                return nil
+            }
+            return try String.fetchOne(
+                db,
+                sql: "SELECT identifier FROM schema_migrations ORDER BY id DESC LIMIT 1"
+            )
+        }
+        guard let version, !version.isEmpty else {
+            throw DatabaseError.schemaVersionMismatch(actual: nil, expected: expectedSchemaVersion)
+        }
+        return version
     }
 
     /// Initializes a persistent WAL-mode database at `url` (defaults to `defaultDatabaseURL`).
@@ -66,7 +161,7 @@ final class DatabaseManager {
         }
 
         let pool = try DatabasePool(path: url.path, configuration: config)
-        try self.init(dbWriter: pool)
+        try self.init(dbWriter: pool, databaseURL: url)
     }
 
     /// Initializes an isolated in-memory database (intended for unit tests and previews).
@@ -76,338 +171,85 @@ final class DatabaseManager {
             try db.execute(sql: "PRAGMA foreign_keys = ON;")
         }
         let queue = try DatabaseQueue(configuration: config)
-        return try DatabaseManager(dbWriter: queue)
+        return try DatabaseManager(dbWriter: queue, databaseURL: nil)
     }
 
-    init(dbWriter: any DatabaseWriter) throws {
+    init(dbWriter: any DatabaseWriter, databaseURL: URL? = nil) throws {
         self.dbWriter = dbWriter
+        self.databaseURL = databaseURL
         do {
-            try runMigrations()
-            AppLog.info("Database initialized and migrations completed.", category: .db)
+            try initializeOrVerifySchema()
+            AppLog.info("Database initialized and schema verified: version=\(Self.expectedSchemaVersion)", category: .db)
         } catch {
-            AppLog.error("Database initialization or migration failed.", category: .db)
+            AppLog.error(
+                "Database initialization or schema verification failed: errorType=\(String(reflecting: type(of: error))), at \(#fileID):\(#line) \(#function)",
+                category: .db
+            )
             throw error
         }
     }
 
-    private func runMigrations() throws {
-        var migrator = DatabaseMigrator()
-
-        migrator.registerMigration("v1_initial_schema") { db in
-            let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
-            // PRAGMA journal_mode cannot be altered inside a migration transaction or on :memory: DBs;
-            // WAL mode is managed by DatabasePool outside transactions.
-            let executableSQL = rawSchema
-                .components(separatedBy: .newlines)
-                .filter { line in
-                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-                    return !trimmed.hasPrefix("PRAGMA JOURNAL_MODE")
-                }
-                .joined(separator: "\n")
-
-            try db.execute(sql: executableSQL)
-        }
-
-        migrator.registerMigration("v2_smart_lists") { db in
-            try db.execute(sql: """
-            CREATE TABLE IF NOT EXISTS smart_lists (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                icon TEXT NOT NULL DEFAULT 'line.3.horizontal.decrease.circle',
-                sql_query TEXT NOT NULL,
-                sort_order INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL
-            );
-            """)
-
-            let existingCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM smart_lists") ?? 0
-            if existingCount == 0 {
-                let now = Int64(Date().timeIntervalSince1970)
-                let starterLists: [(title: String, icon: String, sqlQuery: String, sortOrder: Int)] = [
-                    (
-                        title: "Позитив на предложение",
-                        icon: "hand.thumbsup",
-                        sqlQuery: "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'positive'",
-                        sortOrder: 0
-                    ),
-                    (
-                        title: "Без предложений",
-                        icon: "tray",
-                        sqlQuery: "SELECT id FROM contacts WHERE id NOT IN (SELECT DISTINCT contact_id FROM offers)",
-                        sortOrder: 1
-                    ),
-                    (
-                        title: "Возражения по предложениям",
-                        icon: "exclamationmark.bubble",
-                        sqlQuery: "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'objection'",
-                        sortOrder: 2
-                    )
-                ]
-
-                for item in starterLists {
-                    try db.execute(
-                        sql: """
-                        INSERT INTO smart_lists (title, icon, sql_query, sort_order, created_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        arguments: [item.title, item.icon, item.sqlQuery, item.sortOrder, now]
-                    )
-                }
-            }
-        }
-
-        migrator.registerMigration("v3_contact_detail_indexes") { db in
-            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_reminders_contact_id ON reminders(contact_id, is_done, due_at);")
-            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_event_participants_contact_id ON event_participants(contact_id);")
-        }
-
-        migrator.registerMigration("v4_drop_offers") { db in
-            let offerSmartLists: [(String, String)] = [
-                (
-                    "Позитив на предложение",
-                    "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'positive'"
-                ),
-                (
-                    "Без предложений",
-                    "SELECT id FROM contacts WHERE id NOT IN (SELECT DISTINCT contact_id FROM offers)"
-                ),
-                (
-                    "Возражения по предложениям",
-                    "SELECT DISTINCT contact_id FROM offers WHERE reaction = 'objection'"
-                )
-            ]
-            for (title, sqlQuery) in offerSmartLists {
-                try db.execute(
-                    sql: "DELETE FROM smart_lists WHERE title = ? AND sql_query = ?",
-                    arguments: [title, sqlQuery]
-                )
-            }
-            try db.execute(sql: "DROP TABLE IF EXISTS offers")
-        }
-
-        migrator.registerMigration("v5_search_normalizer_rebuild") { db in
-            try db.execute(sql: "DELETE FROM search_index")
-
-            let contacts = try Contact.fetchAll(db)
-            for contact in contacts {
-                guard let contactId = contact.id else { continue }
-                let phones = try ContactPhone
-                    .filter(Column("contact_id") == contactId)
-                    .fetchAll(db)
-                var parts: [String] = [
-                    contact.fullName,
-                    SearchNormalizer.indexableText(from: contact.fullName)
-                ]
-                let optionalStrings: [String?] = [
-                    contact.tgUsername, contact.tgId, contact.waJid, contact.igHandle,
-                    contact.fbUrl, contact.tiktokHandle, contact.linkedinHandle,
-                    contact.ccClubId, contact.ccUplineId, contact.countryCode,
-                    contact.city, contact.dossierSummary, contact.extraJson
-                ]
-                for value in optionalStrings {
-                    if let nonBlank = Normalization.nilIfBlank(value) {
-                        parts.append(nonBlank)
-                        if value == contact.countryCode,
-                           let entry = CountryCatalog.entry(for: nonBlank) {
-                            parts.append(entry.nameRU)
-                            parts.append(entry.nameEN)
-                            parts.append(entry.alpha2)
-                            parts.append(entry.alpha3)
-                            parts.append(contentsOf: entry.aliases)
-                        }
-                        if value == contact.city,
-                           let city = Normalization.nilIfBlank(nonBlank) {
-                            parts.append(CityCatalog.displayName(for: city, countryCode: contact.countryCode))
-                        }
-                    }
-                }
-                for phone in phones {
-                    parts.append(phone.phoneE164)
-                    parts.append(phone.phoneDigits)
-                }
-                try db.execute(
-                    sql: """
-                    INSERT INTO search_index (entity_type, entity_id, contact_id, content)
-                    VALUES ('contact', ?, ?, ?)
-                    """,
-                    arguments: [contactId, contactId, parts.joined(separator: " ")]
-                )
-            }
-
-            let interactions = try Interaction.fetchAll(db)
-            for interaction in interactions {
-                guard let interactionId = interaction.id else { continue }
-                try db.execute(
-                    sql: """
-                    INSERT INTO search_index (entity_type, entity_id, contact_id, content)
-                    VALUES ('interaction', ?, ?, ?)
-                    """,
-                    arguments: [interactionId, interaction.contactId, SearchNormalizer.indexableText(from: interaction.content)]
-                )
-            }
-        }
-
-        migrator.registerMigration("v6_event_end_date") { db in
-            let eventColumns = try db.columns(in: "events")
-            if !eventColumns.contains(where: { $0.name == "ends_at" }) {
-                try db.execute(sql: "ALTER TABLE events ADD COLUMN ends_at INTEGER")
-            }
-        }
-
-        migrator.registerMigration("v7_coral_orders") { db in
-            try db.execute(sql: """
-            CREATE TABLE coral_orders (
-                order_id TEXT PRIMARY KEY,
-                contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                member_id INTEGER NOT NULL,
-                period_month TEXT NOT NULL,
-                operating_day TEXT,
-                amount REAL NOT NULL DEFAULT 0,
-                currency TEXT NOT NULL DEFAULT '',
-                points REAL NOT NULL DEFAULT 0,
-                synced_at TEXT NOT NULL
-            );
-
-            CREATE TABLE coral_order_items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                order_id TEXT NOT NULL REFERENCES coral_orders(order_id) ON DELETE CASCADE,
-                product_code TEXT,
-                product_name TEXT NOT NULL,
-                quantity REAL,
-                amount REAL,
-                points REAL
-            );
-
-            CREATE INDEX idx_coral_orders_contact_period
-                ON coral_orders (contact_id, period_month DESC, operating_day DESC);
-            CREATE INDEX idx_coral_orders_member_period
-                ON coral_orders (member_id, period_month DESC, operating_day DESC);
-            CREATE INDEX idx_coral_orders_period
-                ON coral_orders (period_month DESC);
-            CREATE INDEX idx_coral_order_items_order_id
-                ON coral_order_items (order_id);
-            """)
-        }
-
-        migrator.registerMigration("v8_social_handles") { db in
-            let columns = try db.columns(in: "contacts").map(\.name)
-            if !columns.contains("tiktok_handle") {
-                try db.execute(sql: "ALTER TABLE contacts ADD COLUMN tiktok_handle TEXT")
-            }
-            if !columns.contains("linkedin_handle") {
-                try db.execute(sql: "ALTER TABLE contacts ADD COLUMN linkedin_handle TEXT")
-            }
-        }
-
-        migrator.registerMigration("v9_contact_stages_v2", foreignKeyChecks: .deferred) { db in
-            let tableSQL = try String.fetchOne(
+    private func initializeOrVerifySchema() throws {
+        let state = try dbWriter.read { db -> (hasSchemaMigrations: Bool, hasGrdbMigrations: Bool, hasContacts: Bool) in
+            let names = Set(try String.fetchAll(
                 db,
-                sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'contacts'"
-            ) ?? ""
-            if tableSQL.contains("'declined'") {
-                return
-            }
-
-            try db.execute(sql: """
-            CREATE TABLE contacts_new (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                full_name TEXT NOT NULL,
-
-                -- Messenger & Social Handles (auto-normalized via triggers)
-                tg_username TEXT,
-                tg_id TEXT,
-                wa_jid TEXT,
-                ig_handle TEXT,
-                fb_url TEXT,
-                tiktok_handle TEXT,
-                linkedin_handle TEXT,
-
-                -- External Backoffice Identifiers
-                cc_club_id TEXT,
-                cc_registered INTEGER NOT NULL DEFAULT 0,
-                cc_upline_id TEXT,
-
-                -- Birthday (year is optional)
-                birth_day INTEGER CHECK (birth_day BETWEEN 1 AND 31),
-                birth_month INTEGER CHECK (birth_month BETWEEN 1 AND 12),
-                birth_year INTEGER,
-
-                -- Location & Pinned Context
-                country_code TEXT,
-                city TEXT,
-                dossier_summary TEXT,
-
-                -- Relationship & Funnel Status
-                relationship_level TEXT NOT NULL DEFAULT 'unknown'
-                    CHECK (relationship_level IN ('unknown', 'acquaintance', 'good_contact', 'close')),
-                stage TEXT NOT NULL DEFAULT 'new'
-                    CHECK (stage IN ('new', 'warming', 'need_found', 'pitched', 'client', 'partner', 'declined')),
-                interest_product TEXT NOT NULL DEFAULT 'none'
-                    CHECK (interest_product IN ('none', 'yes', 'no')),
-                interest_business TEXT NOT NULL DEFAULT 'none'
-                    CHECK (interest_business IN ('none', 'yes', 'no')),
-                do_not_disturb INTEGER NOT NULL DEFAULT 0,
-
-                -- Referral Link
-                referred_by_contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
-
-                -- Flexible Metadata & Timestamps
-                extra_json TEXT NOT NULL DEFAULT '{}',
-                last_interaction_at INTEGER,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            );
-
-            INSERT INTO contacts_new (
-                id, full_name, tg_username, tg_id, wa_jid, ig_handle, fb_url, tiktok_handle, linkedin_handle,
-                cc_club_id, cc_registered, cc_upline_id, birth_day, birth_month, birth_year,
-                country_code, city, dossier_summary, relationship_level, stage, interest_product, interest_business,
-                do_not_disturb, referred_by_contact_id, extra_json, last_interaction_at, created_at, updated_at
+                sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('schema_migrations', 'grdb_migrations', 'contacts')"
+            ))
+            return (
+                hasSchemaMigrations: names.contains("schema_migrations"),
+                hasGrdbMigrations: names.contains("grdb_migrations"),
+                hasContacts: names.contains("contacts")
             )
-            SELECT
-                id, full_name, tg_username, tg_id, wa_jid, ig_handle, fb_url, tiktok_handle, linkedin_handle,
-                cc_club_id, cc_registered, cc_upline_id, birth_day, birth_month, birth_year,
-                country_code, city, dossier_summary, relationship_level,
-                CASE
-                    WHEN stage IN ('thinking', 'paused') THEN 'pitched'
-                    ELSE stage
-                END,
-                interest_product, interest_business,
-                do_not_disturb, referred_by_contact_id, extra_json, last_interaction_at, created_at, updated_at
-            FROM contacts;
-
-            DROP TABLE contacts;
-            ALTER TABLE contacts_new RENAME TO contacts;
-
-            CREATE INDEX IF NOT EXISTS idx_contacts_tg_username ON contacts(tg_username);
-            CREATE INDEX IF NOT EXISTS idx_contacts_tg_id ON contacts(tg_id);
-            CREATE INDEX IF NOT EXISTS idx_contacts_wa_jid ON contacts(wa_jid);
-            CREATE INDEX IF NOT EXISTS idx_contacts_ig_handle ON contacts(ig_handle);
-            CREATE INDEX IF NOT EXISTS idx_contacts_cc_club_id ON contacts(cc_club_id);
-            CREATE INDEX IF NOT EXISTS idx_contacts_birthday ON contacts(birth_month, birth_day);
-            CREATE INDEX IF NOT EXISTS idx_contacts_stage ON contacts(stage);
-
-            CREATE TRIGGER IF NOT EXISTS trg_contacts_normalize_insert
-            AFTER INSERT ON contacts
-            BEGIN
-                UPDATE contacts
-                SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
-                    ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
-                WHERE id = NEW.id;
-            END;
-
-            CREATE TRIGGER IF NOT EXISTS trg_contacts_normalize_update
-            AFTER UPDATE OF tg_username, ig_handle ON contacts
-            BEGIN
-                UPDATE contacts
-                SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
-                    ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
-                WHERE id = NEW.id;
-            END;
-            """)
         }
 
-        try migrator.migrate(dbWriter)
+        if !state.hasSchemaMigrations && !state.hasGrdbMigrations && !state.hasContacts {
+            let schemaSQL = try Self.loadExecutableSQL(named: "schema")
+            let seedSQL = try SQLResourceLoader.loadSQL(named: "seed")
+            let now = Int64(Date().timeIntervalSince1970)
+            try dbWriter.write { db in
+                try db.execute(sql: schemaSQL)
+                try db.execute(sql: seedSQL)
+                try db.execute(
+                    sql: "INSERT INTO schema_migrations (identifier, applied_at) VALUES (?, ?)",
+                    arguments: [Self.expectedSchemaVersion, now]
+                )
+            }
+            AppLog.info("Bootstrapped fresh database schema: version=\(Self.expectedSchemaVersion)", category: .db)
+            return
+        }
+
+        guard state.hasSchemaMigrations else {
+            let actual = state.hasGrdbMigrations ? "grdb_migrations (legacy)" : nil
+            AppLog.error(
+                "Schema version mismatch: actual=\(actual ?? "none"), expected=\(Self.expectedSchemaVersion), at \(#fileID):\(#line) \(#function)",
+                category: .db
+            )
+            throw DatabaseError.schemaVersionMismatch(actual: actual, expected: Self.expectedSchemaVersion)
+        }
+
+        let actualVersion = try dbWriter.read { db in
+            try String.fetchOne(db, sql: "SELECT identifier FROM schema_migrations ORDER BY id DESC LIMIT 1")
+        }
+        guard actualVersion == Self.expectedSchemaVersion else {
+            AppLog.error(
+                "Schema version mismatch: actual=\(actualVersion ?? "none"), expected=\(Self.expectedSchemaVersion), at \(#fileID):\(#line) \(#function)",
+                category: .db
+            )
+            throw DatabaseError.schemaVersionMismatch(actual: actualVersion, expected: Self.expectedSchemaVersion)
+        }
+    }
+
+    private static func loadExecutableSQL(named name: String) throws -> String {
+        let rawSQL = try SQLResourceLoader.loadSQL(named: name)
+        // PRAGMA journal_mode cannot be altered inside a transaction or on :memory: DBs;
+        // WAL mode is managed by DatabasePool outside transactions.
+        return rawSQL
+            .components(separatedBy: .newlines)
+            .filter { line in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                return !trimmed.hasPrefix("PRAGMA JOURNAL_MODE")
+            }
+            .joined(separator: "\n")
     }
 
     // MARK: - FTS5 Search Index Synchronization

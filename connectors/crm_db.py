@@ -17,10 +17,6 @@ DEFAULT_DB_PATH = Path.home() / "Library" / "Application Support" / "AssKick" / 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIND_MATCHES_SQL_PATH = REPO_ROOT / "sql" / "find_matches.sql"
 
-VALID_REL_LEVELS = {"unknown", "acquaintance", "good_contact", "close"}
-VALID_STAGES = {"new", "warming", "need_found", "pitched", "client", "partner", "declined"}
-VALID_INTERESTS = {"none", "yes", "no"}
-
 
 def make_hash(*parts: Any) -> str:
     raw = "|".join(str(p or "").strip() for p in parts)
@@ -92,6 +88,17 @@ class CRMDatabase:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode = WAL;")
         self.conn.execute("PRAGMA foreign_keys = ON;")
+
+        self.valid_rel_levels = self._load_codes("relationship_levels")
+        self.valid_stages = self._load_codes("contact_stages")
+        self.valid_interests = self._load_codes("interest_statuses")
+        self.valid_participant_statuses = self._load_codes("participant_statuses")
+        self.valid_interaction_sources = self._load_codes("interaction_sources")
+        self.valid_interaction_types = self._load_codes("interaction_types")
+
+    def _load_codes(self, table: str) -> set[str]:
+        rows = self.conn.execute(f"SELECT code FROM {table}").fetchall()
+        return {str(row["code"]) for row in rows}
 
     def close(self) -> None:
         self.conn.close()
@@ -175,10 +182,10 @@ class CRMDatabase:
         If confidence == 60 (exact/similar name), inserts new contact and logs a merge_suggestion.
         Returns (contact_id, action) where action is 'created' or 'merged'.
         """
-        rel = relationship_level if relationship_level in VALID_REL_LEVELS else "unknown"
-        stg = stage if stage in VALID_STAGES else "new"
-        int_prod = interest_product if interest_product in VALID_INTERESTS else "none"
-        int_bus = interest_business if interest_business in VALID_INTERESTS else "none"
+        rel = relationship_level if relationship_level in self.valid_rel_levels else "unknown"
+        stg = stage if stage in self.valid_stages else "new"
+        int_prod = interest_product if interest_product in self.valid_interests else "none"
+        int_bus = interest_business if interest_business in self.valid_interests else "none"
         tg_norm = normalize_handle(tg_username)
         ig_norm = normalize_handle(ig_handle)
         phones = phones or []
@@ -368,6 +375,10 @@ class CRMDatabase:
         is_meaningful_touch: int = 1,
         external_hash: str,
     ) -> bool:
+        if source not in self.valid_interaction_sources:
+            raise ValueError(f"Unknown interaction source: {source!r}")
+        if interaction_type not in self.valid_interaction_types:
+            raise ValueError(f"Unknown interaction type: {interaction_type!r}")
         cur = self.conn.execute(
             """
             INSERT OR IGNORE INTO interactions (
@@ -428,6 +439,8 @@ class CRMDatabase:
         status: str,
         now_ts: int,
     ) -> None:
+        if status not in self.valid_participant_statuses:
+            raise ValueError(f"Unknown participant status: {status!r}")
         self.conn.execute(
             """
             INSERT INTO event_participants (event_id, contact_id, status, updated_at)

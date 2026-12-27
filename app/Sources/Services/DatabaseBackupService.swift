@@ -120,10 +120,10 @@ enum DatabaseBackupRotation {
     }
 
     private static let autoBackupRegex = try! NSRegularExpression(
-        pattern: #"^asskick-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})\.sqlite$"#
+        pattern: #"^asskick-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})(?:-v\d+)?\.sqlite$"#
     )
 
-    /// Strictly parses `asskick-YYYY-MM-DD_HHMMSS.sqlite` into a valid calendar `Date`.
+    /// Strictly parses `asskick-YYYY-MM-DD_HHMMSS[-v<N>].sqlite` into a valid calendar `Date`.
     static func parseAutoBackupDate(
         from fileName: String,
         calendar baseCalendar: Calendar,
@@ -292,6 +292,7 @@ final class DatabaseBackupService {
 
     typealias SnapshotWriter = @Sendable (DatabaseManager, URL) throws -> Void
     typealias IntegrityChecker = @Sendable (URL) throws -> String
+    typealias SchemaVersionReader = @Sendable (URL) throws -> String
 
     struct ResolvedFolder: Equatable {
         let url: URL
@@ -309,6 +310,7 @@ final class DatabaseBackupService {
     private let temporaryDirectoryURL: URL
     private let snapshotWriter: SnapshotWriter
     private let integrityChecker: IntegrityChecker
+    private let schemaVersionReader: SchemaVersionReader
 
     private(set) var isBackingUp = false
     private(set) var currentFolderName = "Backups"
@@ -327,7 +329,8 @@ final class DatabaseBackupService {
         defaultBackupFolderURL: URL = DatabaseBackupService.defaultFolderURL(),
         temporaryDirectoryURL: URL = FileManager.default.temporaryDirectory,
         snapshotWriter: @escaping SnapshotWriter = DatabaseBackupService.defaultSnapshotWriter,
-        integrityChecker: @escaping IntegrityChecker = DatabaseBackupService.defaultIntegrityChecker
+        integrityChecker: @escaping IntegrityChecker = DatabaseBackupService.defaultIntegrityChecker,
+        schemaVersionReader: @escaping SchemaVersionReader = DatabaseBackupService.defaultSchemaVersionReader
     ) {
         self.databaseManager = databaseManager
         self.notifier = notifier
@@ -340,6 +343,7 @@ final class DatabaseBackupService {
         self.temporaryDirectoryURL = temporaryDirectoryURL
         self.snapshotWriter = snapshotWriter
         self.integrityChecker = integrityChecker
+        self.schemaVersionReader = schemaVersionReader
         self.lastAutoBackupAt = defaults.object(forKey: DefaultsKey.lastAutoBackupAt) as? Date
         refreshFolderStatus()
     }
@@ -365,6 +369,14 @@ final class DatabaseBackupService {
             try String.fetchAll(db, sql: "PRAGMA quick_check")
         }
         return results.joined(separator: "; ")
+    }
+
+    nonisolated static let defaultSchemaVersionReader: SchemaVersionReader = { fileURL in
+        let identifier = try DatabaseManager.readSchemaVersion(from: fileURL)
+        guard let shortTag = DatabaseManager.shortVersionTag(for: identifier) else {
+            throw DatabaseError.schemaVersionMismatch(actual: identifier, expected: DatabaseManager.expectedSchemaVersion)
+        }
+        return shortTag
     }
 
     // MARK: - Menu Status Strings
@@ -630,6 +642,7 @@ final class DatabaseBackupService {
         let timeZone = self.timeZone
         let snapshotWriter = self.snapshotWriter
         let integrityChecker = self.integrityChecker
+        let schemaVersionReader = self.schemaVersionReader
 
         let workerOutcome = await Task.detached(priority: .utility) { () -> Result<(finalURL: URL, deletedCount: Int, deletionErrors: Int), DatabaseBackupError> in
             let fm = FileManager.default
@@ -685,6 +698,27 @@ final class DatabaseBackupService {
                 return .failure(.quickCheckFailed(result: "\(nsError.domain)_\(nsError.code)"))
             }
 
+            // 3b. Read schema version tag directly from the verified snapshot.
+            let schemaVersionTag: String
+            do {
+                let tag = try schemaVersionReader(localFile)
+                guard DatabaseManager.shortVersionTag(for: tag) == tag else {
+                    AppLog.error(
+                        "Database snapshot schema version tag invalid: kind=\(kindLabel), tag=\(tag), at \(#fileID):\(#line) \(#function)",
+                        category: .backup
+                    )
+                    return .failure(.snapshotCreationFailed(code: "SCHEMA_VERSION_UNREADABLE"))
+                }
+                schemaVersionTag = tag
+            } catch {
+                let nsError = error as NSError
+                AppLog.error(
+                    "Database snapshot schema version read failed: kind=\(kindLabel), errorType=\(String(reflecting: type(of: error))), domain=\(nsError.domain), code=\(nsError.code), at \(#fileID):\(#line) \(#function)",
+                    category: .backup
+                )
+                return .failure(.snapshotCreationFailed(code: "SCHEMA_VERSION_UNREADABLE"))
+            }
+
             // 4. Copy verified snapshot to a hidden temp file in the target folder, fsync, and atomically rename.
             let stagedURL = targetFolder.appendingPathComponent(".asskick-tmp-\(UUID().uuidString).sqlite")
             targetTempURL = stagedURL
@@ -708,7 +742,12 @@ final class DatabaseBackupService {
                 return .failure(.atomicMoveFailed(code: "\(nsError.domain)_\(nsError.code)"))
             }
 
-            let baseStem = Self.backupFileStem(for: backupDate, calendar: calendar, timeZone: timeZone)
+            let baseStem = Self.backupFileStem(
+                for: backupDate,
+                schemaVersionTag: schemaVersionTag,
+                calendar: calendar,
+                timeZone: timeZone
+            )
             let finalURL: URL
             switch Self.atomicCommit(from: stagedURL, into: targetFolder, baseStem: baseStem, kind: kind, fileManager: fm) {
             case .success(let committedURL):
@@ -806,13 +845,18 @@ final class DatabaseBackupService {
         )
     }
 
-    nonisolated static func backupFileStem(for date: Date, calendar baseCalendar: Calendar, timeZone: TimeZone) -> String {
+    nonisolated static func backupFileStem(
+        for date: Date,
+        schemaVersionTag: String,
+        calendar baseCalendar: Calendar,
+        timeZone: TimeZone
+    ) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = baseCalendar
         formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd_HHmmss"
-        return "asskick-\(formatter.string(from: date))"
+        return "asskick-\(formatter.string(from: date))-\(schemaVersionTag)"
     }
 
     nonisolated private static func atomicCommit(

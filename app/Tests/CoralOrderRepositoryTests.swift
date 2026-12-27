@@ -15,7 +15,7 @@ final class CoralOrderRepositoryTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func testCoralOrdersMigrationAndUpgradePreserveContacts() throws {
+    func testCoralOrdersSchemaColumnsAndIndexes() throws {
         let contactId = try insertContact(ccClubId: "12345")
         try dbManager.dbWriter.read { db in
             let columns = try db.columns(in: "coral_orders").map(\.name)

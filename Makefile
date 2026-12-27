@@ -10,6 +10,11 @@ CERT_NAME  ?= AssKick Local Code Signing
 KEYCHAIN   ?= $(HOME)/Library/Keychains/login.keychain-db
 CONFIG     ?= Debug
 APP_BUNDLE ?= $(APP_DIR)/$(DERIVED_DATA)/Build/Products/$(CONFIG)/AssKick.app
+DEBUG_APP_BUNDLE   := $(APP_DIR)/$(DERIVED_DATA)/Build/Products/Debug/AssKick.app
+RELEASE_APP_BUNDLE := $(APP_DIR)/$(DERIVED_DATA)/Build/Products/Release/AssKick.app
+PROD_DB_PATH       ?= $(HOME)/Library/Application Support/AssKick/asskick.db
+DEV_DB_PATH        ?= $(HOME)/Library/Application Support/AssKick/asskick-dev.db
+BACKUP_DIR         ?= $(HOME)/Library/Application Support/AssKick/Backups
 .DEFAULT_GOAL := help
 
 .PHONY: help gen build release test run open clean icons logs logs-stream creds-set creds-status cert sign verify-sign
@@ -18,9 +23,9 @@ help:
 	@echo "Доступные таргеты:"
 	@echo "  make build    — обновить .xcodeproj и собрать Debug-версию"
 	@echo "  make run      — собрать и запустить свежее .app"
-	@echo "  make open     — запустить уже собранное .app без пересборки"
+	@echo "  make open     — запустить новейшее .app (при pending-миграциях или DEV=1 запускает DEV-копию БД)"
 	@echo "  make test     — прогнать юнит-тесты"
-	@echo "  make release  — собрать и подписать Release-версию"
+	@echo "  make release  — собрать и подписать Release, сделать бэкап, применить pending-миграции и запустить"
 	@echo "  make gen      — перегенерировать .xcodeproj через xcodegen"
 	@echo "  make clean    — удалить артефакты сборки (DerivedData)"
 	@echo "  make icons    — сгенерировать иконки для приложения"
@@ -46,8 +51,49 @@ release: gen
 		-configuration Release \
 		-destination '$(DESTINATION)' \
 		-derivedDataPath $(DERIVED_DATA)
-	$(MAKE) sign CONFIG=Release
-	
+	$(MAKE) sign APP_BUNDLE="$(RELEASE_APP_BUNDLE)"
+	$(MAKE) verify-sign APP_BUNDLE="$(RELEASE_APP_BUNDLE)"
+	@set -eu; \
+	APP="$(RELEASE_APP_BUNDLE)"; \
+	EXEC=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$$APP/Contents/Info.plist" 2>/dev/null || true); \
+	if [ -n "$$EXEC" ] && pgrep -x "$$EXEC" >/dev/null 2>&1; then \
+		echo "Closing running $$EXEC..."; \
+		pkill -x "$$EXEC" 2>/dev/null || true; \
+		sleep 1; \
+	fi; \
+	PENDING_LIST=$$(python3 -c 'import pathlib, re; p = pathlib.Path("migrations/pending"); files = sorted(p.glob("*.sql"), key=lambda f: (int(m.group(1)) if (m := re.fullmatch(r"v(\d+)(?:_.*)?", f.stem)) else 10**9, f.name)) if p.is_dir() else []; print("\n".join(str(f) for f in files))'); \
+	if [ -n "$$PENDING_LIST" ]; then \
+		if [ -f "$(PROD_DB_PATH)" ]; then \
+			mkdir -p "$(BACKUP_DIR)"; \
+			TS=$$(date +"%Y-%m-%d_%H%M%S"); \
+			BACKUP_FILE="$(BACKUP_DIR)/asskick-$${TS}-pre-release.sqlite"; \
+			ESCAPED_BACKUP=$$(python3 -c 'import sys; print(sys.argv[1].replace("\\", "\\\\").replace("\"", "\\\""))' "$$BACKUP_FILE"); \
+			echo "Backing up production DB to $$BACKUP_FILE..."; \
+			sqlite3 "$(PROD_DB_PATH)" ".backup \"$${ESCAPED_BACKUP}\""; \
+			CHECK=$$(sqlite3 "$$BACKUP_FILE" "PRAGMA quick_check;"); \
+			if [ "$$CHECK" != "ok" ]; then \
+				echo "ERROR: Pre-release backup quick_check failed: $$CHECK"; \
+				exit 1; \
+			fi; \
+			echo "Pre-release backup verified (quick_check: ok)."; \
+			printf '%s\n' "$$PENDING_LIST" | while IFS= read -r script; do \
+				[ -z "$$script" ] && continue; \
+				echo "Applying migration: $$script"; \
+				sqlite3 -bail "$(PROD_DB_PATH)" < "$$script"; \
+			done; \
+			mkdir -p migrations/done; \
+			printf '%s\n' "$$PENDING_LIST" | while IFS= read -r script; do \
+				[ -z "$$script" ] && continue; \
+				mv "$$script" "migrations/done/"; \
+				echo "Archived migration to migrations/done/$$(basename "$$script")"; \
+			done; \
+		else \
+			echo "Production DB not found at $(PROD_DB_PATH); leaving migrations/pending/ untouched (fresh bootstrap on launch)."; \
+		fi; \
+	fi; \
+	echo "Launching $$APP"; \
+	open "$$APP"
+
 test: gen
 	cd $(APP_DIR) && xcodebuild test \
 		-scheme $(SCHEME) \
@@ -55,17 +101,62 @@ test: gen
 		-derivedDataPath $(DERIVED_DATA)
 
 open:
-	@APP=$$(find $(APP_DIR)/$(DERIVED_DATA)/Build/Products/$(CONFIG) -maxdepth 1 -name "*.app" 2>/dev/null | head -n 1); \
+	@set -eu; \
+	DEBUG_APP="$(DEBUG_APP_BUNDLE)"; \
+	RELEASE_APP="$(RELEASE_APP_BUNDLE)"; \
+	APP=""; \
+	BEST_MTIME=0; \
+	for candidate in "$$DEBUG_APP" "$$RELEASE_APP"; do \
+		BIN="$$candidate/Contents/MacOS/AssKick"; \
+		if [ -f "$$BIN" ]; then \
+			MTIME=$$(stat -f %m "$$BIN"); \
+			if [ "$$MTIME" -ge "$$BEST_MTIME" ]; then \
+				BEST_MTIME="$$MTIME"; \
+				APP="$$candidate"; \
+			fi; \
+		fi; \
+	done; \
 	if [ -z "$$APP" ]; then \
 		echo "Собранное .app не найдено. Сначала выполни 'make build' или 'make run'."; \
 		exit 1; \
 	fi; \
-	EXEC=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$$APP/Contents/Info.plist" 2>/dev/null); \
-	if [ -n "$$EXEC" ]; then \
-		pkill -x "$$EXEC" 2>/dev/null || true; \
+	PENDING_LIST=$$(python3 -c 'import pathlib, re; p = pathlib.Path("migrations/pending"); files = sorted(p.glob("*.sql"), key=lambda f: (int(m.group(1)) if (m := re.fullmatch(r"v(\d+)(?:_.*)?", f.stem)) else 10**9, f.name)) if p.is_dir() else []; print("\n".join(str(f) for f in files))'); \
+	WANT_DEV=0; \
+	if [ -n "$$PENDING_LIST" ] || [ "$(DEV)" = "1" ]; then \
+		WANT_DEV=1; \
 	fi; \
-	echo "Запуск $$APP"; \
-	open "$$APP"
+	if [ "$$WANT_DEV" = "1" ] && [ -f "$(PROD_DB_PATH)" ]; then \
+		REAL_PROD=$$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$(PROD_DB_PATH)"); \
+		REAL_DEV=$$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$(DEV_DB_PATH)"); \
+		if [ "$$REAL_PROD" = "$$REAL_DEV" ]; then \
+			echo "ERROR: PROD_DB_PATH and DEV_DB_PATH resolve to the same file."; \
+			exit 1; \
+		fi; \
+		mkdir -p "$$(dirname "$(DEV_DB_PATH)")"; \
+		rm -f "$(DEV_DB_PATH)" "$(DEV_DB_PATH)-wal" "$(DEV_DB_PATH)-shm"; \
+		ESCAPED_DEV=$$(python3 -c 'import sys; print(sys.argv[1].replace("\\", "\\\\").replace("\"", "\\\""))' "$(DEV_DB_PATH)"); \
+		echo "Creating DEV snapshot from production DB -> $(DEV_DB_PATH)"; \
+		sqlite3 "$(PROD_DB_PATH)" ".backup \"$${ESCAPED_DEV}\""; \
+		if [ -n "$$PENDING_LIST" ]; then \
+			printf '%s\n' "$$PENDING_LIST" | while IFS= read -r script; do \
+				[ -z "$$script" ] && continue; \
+				echo "Applying pending migration to DEV DB: $$script"; \
+				sqlite3 -bail "$(DEV_DB_PATH)" < "$$script"; \
+			done; \
+		fi; \
+		echo "Launching $$APP in DEV mode (--db $(DEV_DB_PATH))"; \
+		open -n "$$APP" --args --db "$(DEV_DB_PATH)"; \
+	else \
+		if [ "$$WANT_DEV" = "1" ]; then \
+			echo "Production DB not found at $(PROD_DB_PATH); falling back to normal launch for initial bootstrap."; \
+		fi; \
+		EXEC=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$$APP/Contents/Info.plist" 2>/dev/null || true); \
+		if [ -n "$$EXEC" ]; then \
+			pkill -x "$$EXEC" 2>/dev/null || true; \
+		fi; \
+		echo "Запуск $$APP"; \
+		open "$$APP"; \
+	fi
 
 run: build
 	@$(MAKE) open

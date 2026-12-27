@@ -5,7 +5,8 @@
 - **Project Generation:** Managed via `XcodeGen` (`app/project.yml`). Never edit `app/AssKick.xcodeproj` manually; run `make gen` after adding/removing files.
 - **Database:** Local SQLite 3 at `~/Library/Application Support/AssKick/asskick.db` (`WAL` mode + `FTS5`), accessed in Swift via `GRDB.swift` (`from: "6.29.0"`). App Sandbox is intentionally disabled.
 - **SQL & Schema Reality:**
-  - `sql/schema.sql` holds the baseline `v1` schema; subsequent schema changes live in sequential `GRDB` `DatabaseMigrator` migrations `v2`–`v8` in `app/Sources/Database/DatabaseManager.swift` (`smart_lists`, `events.ends_at`, `coral_orders`, `coral_order_items`, `contacts.tiktok_handle`, `contacts.linkedin_handle`).
+  - `sql/schema.sql` holds the complete current database schema (`meta`, 9 `enum` lookup tables, `transactional`, and `index` tables) with `-- @table-kind:` annotations; `sql/seed.sql` holds idempotent enum lookup rows only (`ON CONFLICT(code) DO NOTHING`).
+  - `migrations/` lives outside `app/` (never compiled or bundled): `archive/` holds historical Swift migrations verbatim, `pending/` holds unapplied standalone SQL migrations, and `done/` holds applied migrations.
   - `sql/find_matches.sql` is the shared duplicate detection query used by both Swift and Python (`app/Resources/sql` is a symlink to `../../sql`).
 - **External Connectors:** Standalone Python 3.12+ scripts in `connectors/` writing directly to `asskick.db` (never embedded in `.app`): `crm_db.py`, `import_excel.py`, `backfill_coral_orders.py`, `build_cities.py`.
 - **AI Scope:** Local LLM (`fm` / Ollama) is strictly for unstructured text tasks, never for generating SQL queries.
@@ -15,7 +16,7 @@
   - `app/Sources/AssKickApp.swift` (79 L) — root `@main`, shared service instances, `Database` menu.
   - `app/Sources/AppLog.swift` (65 L) — `OSLog` wrapper (`subsystem: com.galyuk.asskick.app`), categories: `.app` (`"AppLog"`), `.db`, `.backup`, `.tasks`, `.sync`.
 - **Database & Backups:**
-  - `app/Sources/Database/DatabaseManager.swift` (593 L) — migrations `v1`–`v8` (L96–304), FTS5 sync (L305–494), write helpers (L495–593).
+  - `app/Sources/Database/DatabaseManager.swift` — fresh schema bootstrap (`schema.sql` + `seed.sql`), `--db` URL resolution, `schema_migrations` version check (`expectedSchemaVersion`), FTS5 sync, write helpers.
   - `app/Sources/Services/DatabaseBackupService.swift` (867 L) — `DatabaseBackupRotation` GFS `7d/5w/5m` (L73–284), `DatabaseBackupService` `VACUUM INTO` + `PRAGMA quick_check` + atomic commit + `UserDefaults` bookmark (`backups.folderBookmark`, `backups.folderPath`, `backups.lastAutoBackupAt`).
   - `app/Sources/Services/BackgroundTaskManager.swift` (237 L) — serialized priority queue & scheduler (`database.autoBackup` > `coral.ordersSync`, `requiresSuccessOf`).
 - **Coral Club Integration (see `docs/coral-auth.md`, `docs/coral-orders-schema.md`):**
@@ -38,7 +39,8 @@
   - `make gen` — regenerate `app/AssKick.xcodeproj`.
   - `make test` — generate project and run unit tests.
   - `make build` — generate, build Debug, and sign via `make sign CONFIG=Debug`.
-  - `make release` — generate, build Release, and sign via `make sign CONFIG=Release`.
+  - `make release` — generate, build Release, sign & verify `Release/AssKick.app`, close app, back up prod DB (`-pre-release.sqlite` + `quick_check`), apply `migrations/pending/*.sql`, archive them to `migrations/done/`, and launch.
+  - `make open` — launch newest build (`Debug`/`Release`); auto-runs DEV mode (`--db asskick-dev.db`, background tasks disabled) when `migrations/pending/*.sql` is non-empty or `DEV=1` is passed.
   - `make verify-sign` (or `make verify-sign CONFIG=Release`) — verify signature shows `Authority=AssKick Local Code Signing` and NO `Signature=adhoc`.
   - `make logs` / `make logs-stream` — inspect `OSLog` (`ARGS="--last 10m" CAT=backup`).
 - Always sign built `.app` bundles with `make sign` (never `--sign -` / ad-hoc) — Keychain ACLs and folder permissions rely on the stable certificate identity and `com.galyuk.asskick.app`.
@@ -59,10 +61,10 @@
   - Lock-screen-safe error format: title `AssKick — <area/task> failed`, body `<short error/code>. Check logs (category: <category>).`
 
 ## 5. Coding & Language Conventions
-- **Code, identifiers, SQL, logs, comments:** strictly **English**.
-- **Docs & task specs:** **Russian**.
-- **UI labels:** existing `Views/` are in **Russian**; new/updated `Database` menu actions in `AssKickApp.swift` use **English**. Follow the surrounding file/screen convention unless the task specifies otherwise.
-- **Database safety:** never destroy or mutate the user's real DB; schema changes go through sequential `GRDB` `DatabaseMigrator` migrations; tests run on temporary directories only.
+- **Code, identifiers, SQL, logs, comments, and `tasks/` files:** strictly **English**.
+- **Docs (`docs/`):** **Russian**.
+- **UI labels & alerts:** existing `Views/` and runtime error alerts are in **Russian**; new/updated `Database` menu actions in `AssKickApp.swift` use **English**. Follow the surrounding file/screen convention unless the task specifies otherwise.
+- **Database Safety & Schema Versioning:** Never destroy user data and never add `GRDB` `DatabaseMigrator` or runtime migrations back into app code. Whenever changing database structure (`sql/schema.sql`) or seed/lookup data (`sql/seed.sql`), you MUST: (1) update `sql/schema.sql` and/or `sql/seed.sql`, (2) create a standalone, self-contained SQL migration script in `migrations/pending/v<N>_<slug>.sql` (with `PRAGMA foreign_keys = OFF;` outside `BEGIN...COMMIT` when rebuilding tables, pre-checks, row-count assertions, `pragma_foreign_key_check`, and `INSERT` of `('v<N>_<slug>', strftime('%s','now'))` into `schema_migrations`), and (3) bump `DatabaseManager.expectedSchemaVersion` to the exact same `v<N>_<slug>` identifier. Validate pending migrations via `make open` (auto-DEV mode) before applying them to prod via `make release`. Never modify or delete files under `migrations/archive/` or `migrations/done/`.
 - **Dependencies:** no new external SPM packages without explicit approval.
 
 ## 6. Agent Workflow & Context Economy

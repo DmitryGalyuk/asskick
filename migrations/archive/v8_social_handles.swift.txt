@@ -1,0 +1,9 @@
+        migrator.registerMigration("v8_social_handles") { db in
+            let columns = try db.columns(in: "contacts").map(\.name)
+            if !columns.contains("tiktok_handle") {
+                try db.execute(sql: "ALTER TABLE contacts ADD COLUMN tiktok_handle TEXT")
+            }
+            if !columns.contains("linkedin_handle") {
+                try db.execute(sql: "ALTER TABLE contacts ADD COLUMN linkedin_handle TEXT")
+            }
+        }

@@ -1,0 +1,61 @@
+        migrator.registerMigration("v5_search_normalizer_rebuild") { db in
+            try db.execute(sql: "DELETE FROM search_index")
+
+            let contacts = try Contact.fetchAll(db)
+            for contact in contacts {
+                guard let contactId = contact.id else { continue }
+                let phones = try ContactPhone
+                    .filter(Column("contact_id") == contactId)
+                    .fetchAll(db)
+                var parts: [String] = [
+                    contact.fullName,
+                    SearchNormalizer.indexableText(from: contact.fullName)
+                ]
+                let optionalStrings: [String?] = [
+                    contact.tgUsername, contact.tgId, contact.waJid, contact.igHandle,
+                    contact.fbUrl, contact.tiktokHandle, contact.linkedinHandle,
+                    contact.ccClubId, contact.ccUplineId, contact.countryCode,
+                    contact.city, contact.dossierSummary, contact.extraJson
+                ]
+                for value in optionalStrings {
+                    if let nonBlank = Normalization.nilIfBlank(value) {
+                        parts.append(nonBlank)
+                        if value == contact.countryCode,
+                           let entry = CountryCatalog.entry(for: nonBlank) {
+                            parts.append(entry.nameRU)
+                            parts.append(entry.nameEN)
+                            parts.append(entry.alpha2)
+                            parts.append(entry.alpha3)
+                            parts.append(contentsOf: entry.aliases)
+                        }
+                        if value == contact.city,
+                           let city = Normalization.nilIfBlank(nonBlank) {
+                            parts.append(CityCatalog.displayName(for: city, countryCode: contact.countryCode))
+                        }
+                    }
+                }
+                for phone in phones {
+                    parts.append(phone.phoneE164)
+                    parts.append(phone.phoneDigits)
+                }
+                try db.execute(
+                    sql: """
+                    INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+                    VALUES ('contact', ?, ?, ?)
+                    """,
+                    arguments: [contactId, contactId, parts.joined(separator: " ")]
+                )
+            }
+
+            let interactions = try Interaction.fetchAll(db)
+            for interaction in interactions {
+                guard let interactionId = interaction.id else { continue }
+                try db.execute(
+                    sql: """
+                    INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+                    VALUES ('interaction', ?, ?, ?)
+                    """,
+                    arguments: [interactionId, interaction.contactId, SearchNormalizer.indexableText(from: interaction.content)]
+                )
+            }
+        }

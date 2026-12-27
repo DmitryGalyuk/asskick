@@ -1,0 +1,107 @@
+        migrator.registerMigration("v9_contact_stages_v2", foreignKeyChecks: .deferred) { db in
+            let tableSQL = try String.fetchOne(
+                db,
+                sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'contacts'"
+            ) ?? ""
+            if tableSQL.contains("'declined'") {
+                return
+            }
+
+            try db.execute(sql: """
+            CREATE TABLE contacts_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+
+                -- Messenger & Social Handles (auto-normalized via triggers)
+                tg_username TEXT,
+                tg_id TEXT,
+                wa_jid TEXT,
+                ig_handle TEXT,
+                fb_url TEXT,
+                tiktok_handle TEXT,
+                linkedin_handle TEXT,
+
+                -- External Backoffice Identifiers
+                cc_club_id TEXT,
+                cc_registered INTEGER NOT NULL DEFAULT 0,
+                cc_upline_id TEXT,
+
+                -- Birthday (year is optional)
+                birth_day INTEGER CHECK (birth_day BETWEEN 1 AND 31),
+                birth_month INTEGER CHECK (birth_month BETWEEN 1 AND 12),
+                birth_year INTEGER,
+
+                -- Location & Pinned Context
+                country_code TEXT,
+                city TEXT,
+                dossier_summary TEXT,
+
+                -- Relationship & Funnel Status
+                relationship_level TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (relationship_level IN ('unknown', 'acquaintance', 'good_contact', 'close')),
+                stage TEXT NOT NULL DEFAULT 'new'
+                    CHECK (stage IN ('new', 'warming', 'need_found', 'pitched', 'client', 'partner', 'declined')),
+                interest_product TEXT NOT NULL DEFAULT 'none'
+                    CHECK (interest_product IN ('none', 'yes', 'no')),
+                interest_business TEXT NOT NULL DEFAULT 'none'
+                    CHECK (interest_business IN ('none', 'yes', 'no')),
+                do_not_disturb INTEGER NOT NULL DEFAULT 0,
+
+                -- Referral Link
+                referred_by_contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+
+                -- Flexible Metadata & Timestamps
+                extra_json TEXT NOT NULL DEFAULT '{}',
+                last_interaction_at INTEGER,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            INSERT INTO contacts_new (
+                id, full_name, tg_username, tg_id, wa_jid, ig_handle, fb_url, tiktok_handle, linkedin_handle,
+                cc_club_id, cc_registered, cc_upline_id, birth_day, birth_month, birth_year,
+                country_code, city, dossier_summary, relationship_level, stage, interest_product, interest_business,
+                do_not_disturb, referred_by_contact_id, extra_json, last_interaction_at, created_at, updated_at
+            )
+            SELECT
+                id, full_name, tg_username, tg_id, wa_jid, ig_handle, fb_url, tiktok_handle, linkedin_handle,
+                cc_club_id, cc_registered, cc_upline_id, birth_day, birth_month, birth_year,
+                country_code, city, dossier_summary, relationship_level,
+                CASE
+                    WHEN stage IN ('thinking', 'paused') THEN 'pitched'
+                    ELSE stage
+                END,
+                interest_product, interest_business,
+                do_not_disturb, referred_by_contact_id, extra_json, last_interaction_at, created_at, updated_at
+            FROM contacts;
+
+            DROP TABLE contacts;
+            ALTER TABLE contacts_new RENAME TO contacts;
+
+            CREATE INDEX IF NOT EXISTS idx_contacts_tg_username ON contacts(tg_username);
+            CREATE INDEX IF NOT EXISTS idx_contacts_tg_id ON contacts(tg_id);
+            CREATE INDEX IF NOT EXISTS idx_contacts_wa_jid ON contacts(wa_jid);
+            CREATE INDEX IF NOT EXISTS idx_contacts_ig_handle ON contacts(ig_handle);
+            CREATE INDEX IF NOT EXISTS idx_contacts_cc_club_id ON contacts(cc_club_id);
+            CREATE INDEX IF NOT EXISTS idx_contacts_birthday ON contacts(birth_month, birth_day);
+            CREATE INDEX IF NOT EXISTS idx_contacts_stage ON contacts(stage);
+
+            CREATE TRIGGER IF NOT EXISTS trg_contacts_normalize_insert
+            AFTER INSERT ON contacts
+            BEGIN
+                UPDATE contacts
+                SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
+                    ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
+                WHERE id = NEW.id;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_contacts_normalize_update
+            AFTER UPDATE OF tg_username, ig_handle ON contacts
+            BEGIN
+                UPDATE contacts
+                SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
+                    ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
+                WHERE id = NEW.id;
+            END;
+            """)
+        }

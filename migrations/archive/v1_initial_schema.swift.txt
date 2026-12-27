@@ -1,0 +1,14 @@
+        migrator.registerMigration("v1_initial_schema") { db in
+            let rawSchema = try SQLResourceLoader.loadSQL(named: "schema")
+            // PRAGMA journal_mode cannot be altered inside a migration transaction or on :memory: DBs;
+            // WAL mode is managed by DatabasePool outside transactions.
+            let executableSQL = rawSchema
+                .components(separatedBy: .newlines)
+                .filter { line in
+                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                    return !trimmed.hasPrefix("PRAGMA JOURNAL_MODE")
+                }
+                .joined(separator: "\n")
+
+            try db.execute(sql: executableSQL)
+        }

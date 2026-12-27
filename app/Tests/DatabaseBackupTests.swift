@@ -15,55 +15,50 @@ final class DatabaseBackupRotationTests: XCTestCase {
     }
 
     func testStrictFilenameParsingRejectsManualHiddenCollisionAndInvalidDates() {
-        XCTAssertNotNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: "asskick-2026-12-22_143005.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
+        let validNames = [
+            "asskick-2026-12-22_143005.sqlite",
+            "asskick-2026-12-27_162300-v10.sqlite",
+            "asskick-2026-12-27_162300-v9.sqlite"
+        ]
+        for name in validNames {
+            XCTAssertNotNil(
+                DatabaseBackupRotation.parseAutoBackupDate(
+                    from: name,
+                    calendar: isoCalendar,
+                    timeZone: warsawTZ
+                ),
+                "Expected valid auto backup filename: \(name)"
             )
-        )
-        XCTAssertNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: "asskick-2026-12-22_143005-manual.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
+        }
+
+        let invalidNames = [
+            "asskick-2026-12-22_143005-manual.sqlite",
+            "asskick-2026-12-27_162300-v10-manual.sqlite",
+            "asskick-2026-12-27_162300-pre-release.sqlite",
+            "asskick-2026-12-22_143005-2.sqlite",
+            "asskick-2026-12-27_162300-v10-2.sqlite",
+            "asskick-2026-12-27_162300-v10-manual-2.sqlite",
+            ".asskick-2026-12-22_143005.sqlite",
+            ".asskick-2026-12-27_162300-v10.sqlite",
+            "asskick-2026-12-27_162300-v.sqlite",
+            "asskick-2026-12-27_162300-v10_extra.sqlite",
+            "asskick-2026-12-27_162300-10.sqlite",
+            "asskick-2026-02-31_120000.sqlite",
+            "asskick-2026-02-31_120000-v10.sqlite",
+            "asskick-2026-12-22_250000.sqlite",
+            "asskick-2026-12-22_250000-v10.sqlite",
+            "random.sqlite"
+        ]
+        for name in invalidNames {
+            XCTAssertNil(
+                DatabaseBackupRotation.parseAutoBackupDate(
+                    from: name,
+                    calendar: isoCalendar,
+                    timeZone: warsawTZ
+                ),
+                "Expected invalid auto backup filename to be rejected: \(name)"
             )
-        )
-        XCTAssertNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: "asskick-2026-12-22_143005-2.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
-            )
-        )
-        XCTAssertNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: ".asskick-2026-12-22_143005.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
-            )
-        )
-        XCTAssertNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: "asskick-2026-02-31_120000.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
-            )
-        )
-        XCTAssertNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: "asskick-2026-12-22_250000.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
-            )
-        )
-        XCTAssertNil(
-            DatabaseBackupRotation.parseAutoBackupDate(
-                from: "random.sqlite",
-                calendar: isoCalendar,
-                timeZone: warsawTZ
-            )
-        )
+        }
     }
 
     func testGFSKeepsSevenDaysFiveWeeksPreferringSundayAndFiveMonthsPreferringFirst() {
@@ -234,6 +229,33 @@ final class DatabaseBackupRotationTests: XCTestCase {
         XCTAssertTrue(plan.keep.contains(current))
         XCTAssertEqual(plan.delete, [older])
     }
+
+    func testGFSRotationMixesLegacyAndVersionedBackupsAndPreservesPreRelease() {
+        let dir = URL(fileURLWithPath: "/tmp/gfs-mixed", isDirectory: true)
+        func url(_ name: String) -> URL { dir.appendingPathComponent(name) }
+
+        let day1Legacy = url("asskick-2026-12-20_100000.sqlite")
+        let day2V9 = url("asskick-2026-12-21_100000-v9.sqlite")
+        let day2V10Newer = url("asskick-2026-12-21_180000-v10.sqlite")
+        let day3V10 = url("asskick-2026-12-22_120000-v10.sqlite")
+        let preRelease = url("asskick-2026-12-20_090000-pre-release.sqlite")
+        let manual = url("asskick-2026-12-20_091500-v9-manual.sqlite")
+
+        let plan = DatabaseBackupRotation.planRotation(
+            urls: [day1Legacy, day2V9, day2V10Newer, day3V10, preRelease, manual],
+            calendar: isoCalendar,
+            timeZone: warsawTZ,
+            protectedURL: day3V10,
+            dailyCount: 2,
+            weeklyCount: 0,
+            monthlyCount: 0
+        )
+
+        XCTAssertEqual(plan.keep, Set([day2V10Newer, day3V10]))
+        XCTAssertEqual(plan.delete, [day1Legacy, day2V9])
+        XCTAssertFalse(plan.delete.contains(preRelease))
+        XCTAssertFalse(plan.delete.contains(manual))
+    }
 }
 
 @MainActor
@@ -280,8 +302,9 @@ final class DatabaseBackupServiceTests: XCTestCase {
         let result = await service.performBackup(kind: .automatic, at: fixedDate)
         let snapshotURL = try result.get()
 
+        let expectedTag = try XCTUnwrap(DatabaseManager.shortVersionTag(for: DatabaseManager.expectedSchemaVersion))
         XCTAssertTrue(snapshotURL.lastPathComponent.hasPrefix("asskick-2026-12-22_"))
-        XCTAssertTrue(snapshotURL.lastPathComponent.hasSuffix(".sqlite"))
+        XCTAssertTrue(snapshotURL.lastPathComponent.hasSuffix("-\(expectedTag).sqlite"))
         XCTAssertFalse(snapshotURL.lastPathComponent.contains("-manual"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: snapshotURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: snapshotURL.path + "-wal"))
@@ -323,8 +346,9 @@ final class DatabaseBackupServiceTests: XCTestCase {
         let result2 = await service.performManualBackup()
         let url2 = try result2.get()
 
-        XCTAssertTrue(url1.lastPathComponent.contains("-manual.sqlite"))
-        XCTAssertTrue(url2.lastPathComponent.contains("-manual-2.sqlite"))
+        let expectedTag = try XCTUnwrap(DatabaseManager.shortVersionTag(for: DatabaseManager.expectedSchemaVersion))
+        XCTAssertTrue(url1.lastPathComponent.hasSuffix("-\(expectedTag)-manual.sqlite"))
+        XCTAssertTrue(url2.lastPathComponent.hasSuffix("-\(expectedTag)-manual-2.sqlite"))
         XCTAssertNotEqual(url1, url2)
         XCTAssertTrue(FileManager.default.fileExists(atPath: oldAuto.path))
         XCTAssertNil(service.lastAutoBackupAt)
