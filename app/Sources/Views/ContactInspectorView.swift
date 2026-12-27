@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 /// Right-hand detail inspector for editing the selected contact, tasks, and timeline.
@@ -70,6 +71,11 @@ private struct ContactDetailEditor: View {
     @State private var isDetailsExpanded: Bool = true
     @State private var isSocialLinkPopoverPresented = false
     @State private var socialLinkInput = ""
+
+    @State private var didCopyFullName = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
+    @State private var copyKeyMonitor: Any?
+
     @FocusState private var isFullNameFocused: Bool
 
     init(store: CRMStore, inspectorStore: InspectorStore, contact: Contact, contactId: Int64) {
@@ -117,12 +123,19 @@ private struct ContactDetailEditor: View {
         .onAppear {
             applyContact(contact)
             inspectorStore.hasUnsavedContactChanges = false
+            installCopyKeyMonitor()
         }
-        .onChange(of: editedContact) { _, updatedContact in
-            inspectorStore.hasUnsavedContactChanges = updatedContact != contact
+        .onChange(of: contactId) { _, _ in
+            copyFeedbackTask?.cancel()
+            didCopyFullName = false
         }
         .onDisappear {
             dossierSaveTask?.cancel()
+            copyFeedbackTask?.cancel()
+            if let copyKeyMonitor {
+                NSEvent.removeMonitor(copyKeyMonitor)
+                self.copyKeyMonitor = nil
+            }
         }
         .confirmationDialog(
             "Есть несохранённые изменения",
@@ -160,11 +173,36 @@ private struct ContactDetailEditor: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Имя контакта", text: $fullName)
-                        .font(.title2.bold())
-                        .textFieldStyle(.plain)
-                        .focused($isFullNameFocused)
-                        .onSubmit { persistContactChanges() }
+                    HStack(alignment: .center, spacing: 6) {
+                        Text(fullName.isEmpty ? "Имя контакта" : fullName)
+                            .font(.title2.bold())
+                            .lineLimit(1)
+                            .padding(.trailing, 4)
+                            .hidden()
+                            .overlay(alignment: .leading) {
+                                TextField("Имя контакта", text: $fullName)
+                                    .font(.title2.bold())
+                                    .textFieldStyle(.plain)
+                                    .focused($isFullNameFocused)
+                                    .onSubmit { persistContactChanges() }
+                            }
+
+                        Button {
+                            copyFullName()
+                        } label: {
+                            Image(systemName: didCopyFullName ? "checkmark" : "doc.on.doc")
+                                .font(.callout)
+                                .foregroundStyle(didCopyFullName ? Color.green : Color.secondary)
+                                .frame(width: 20, height: 20)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(didCopyFullName ? "Скопировано" : "Скопировать имя")
+                        .accessibilityLabel("Скопировать имя контакта")
+                        .disabled(trimmedFullName.isEmpty)
+                    }
+
+
 
                     FlowLayout(spacing: 6) {
                         if let location = locationSummary {
@@ -877,10 +915,29 @@ private struct ContactDetailEditor: View {
 
     private var quickInteractionBar: some View {
         VStack(spacing: 8) {
-            TextField("Текст сообщения, встречи или заметки…", text: $quickEntryText, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...5)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $quickEntryText)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: quickEntryHeight)
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 4)
+
+                if quickEntryText.isEmpty {
+                    Text("Текст сообщения, встречи или заметки…")
+                        .font(.body)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+            )
+
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
@@ -930,6 +987,54 @@ private struct ContactDetailEditor: View {
     }
 
     // MARK: - Actions & Helpers
+
+    private var trimmedFullName: String {
+        fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var quickEntryHeight: CGFloat {
+        let lineCount = max(2, quickEntryText.split(separator: "\n", omittingEmptySubsequences: false).count)
+        return min(120, max(48, CGFloat(lineCount) * 18 + 14))
+    }
+
+    private func copyFullName() {
+        let name = trimmedFullName
+        guard !name.isEmpty else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(name, forType: .string)
+
+        didCopyFullName = true
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                didCopyFullName = false
+            }
+        }
+    }
+
+    private func installCopyKeyMonitor() {
+        guard copyKeyMonitor == nil else { return }
+        copyKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            guard flags == .command,
+                event.keyCode == UInt16(kVK_ANSI_C),
+                !trimmedFullName.isEmpty,
+                let window = event.window,
+                window.isKeyWindow,
+                !window.isSheet,
+                !isSocialLinkPopoverPresented,
+                !isReferrerSearchPresented,
+                !(window.firstResponder is NSText) else {
+                return event
+            }
+            copyFullName()
+            return nil
+        }
+    }
+
 
     private func applyContact(_ contact: Contact, preservingName: Bool = false) {
         if !preservingName {
@@ -1037,7 +1142,10 @@ private struct ContactDetailEditor: View {
     }
 
     private func submitQuickInteraction(type: InteractionType) {
-        let text = quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = quickEntryText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let saved = store.addInteraction(
             contactId: contactId,
@@ -1049,6 +1157,7 @@ private struct ContactDetailEditor: View {
             quickEntryText = ""
         }
     }
+
 
     private func whatsAppDigits(phones: [ContactPhone]) -> String? {
         if let firstPhone = phones.first {
