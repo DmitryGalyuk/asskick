@@ -24,6 +24,7 @@ VALUES
         REPLACE(REPLACE(REPLACE(REPLACE(TRIM(phone_digits), '+', ''), ' ', ''), '-', ''), '.', ''))
     FROM contact_phones
     WHERE TRIM(COALESCE(phone_digits, '')) != ''
+      AND REPLACE(REPLACE(REPLACE(REPLACE(TRIM(phone_digits), '+', ''), ' ', ''), '-', ''), '.', '') != ''
 )),
 ('telegram', (
     SELECT COUNT(DISTINCT id || '|' || LOWER(TRIM(LTRIM(TRIM(tg_username), '@'))))
@@ -49,7 +50,7 @@ VALUES
     SELECT COUNT(DISTINCT id || '|' ||
         CASE
           WHEN LOWER(TRIM(fb_url)) GLOB '*facebook.com/*'
-            THEN LOWER(SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), '.com/') + 5))
+            THEN LOWER(SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), 'facebook.com/') + 13))
           WHEN LOWER(TRIM(fb_url)) GLOB '*fb.com/*'
             THEN LOWER(SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), 'fb.com/') + 7))
           ELSE LOWER(TRIM(LTRIM(TRIM(fb_url), '@')))
@@ -110,28 +111,28 @@ WHERE TRIM(COALESCE(c.phone_digits, '')) != ''
   AND REPLACE(REPLACE(REPLACE(REPLACE(TRIM(c.phone_digits), '+', ''), ' ', ''), '-', ''), '.', '') != '';
 
 INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
-SELECT id,'telegram',LOWER(TRIM(LTRIM(TRIM(tg_username),'@'))),1,0,COALESCE(created_at,strftime('%s','now'))
+SELECT id,'telegram',LOWER(TRIM(LTRIM(TRIM(tg_username),'@'))),0,0,COALESCE(created_at,strftime('%s','now'))
 FROM contacts WHERE TRIM(COALESCE(tg_username,''))!='';
 INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
-SELECT id,'instagram',LOWER(TRIM(LTRIM(TRIM(ig_handle),'@'))),1,0,COALESCE(created_at,strftime('%s','now'))
+SELECT id,'instagram',LOWER(TRIM(LTRIM(TRIM(ig_handle),'@'))),0,0,COALESCE(created_at,strftime('%s','now'))
 FROM contacts WHERE TRIM(COALESCE(ig_handle,''))!='';
 INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
-SELECT id,'tiktok',LOWER(TRIM(LTRIM(TRIM(tiktok_handle),'@'))),1,0,COALESCE(created_at,strftime('%s','now'))
+SELECT id,'tiktok',LOWER(TRIM(LTRIM(TRIM(tiktok_handle),'@'))),0,0,COALESCE(created_at,strftime('%s','now'))
 FROM contacts WHERE TRIM(COALESCE(tiktok_handle,''))!='';
 INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
-SELECT id,'linkedin',LOWER(TRIM(LTRIM(TRIM(linkedin_handle),'@'))),1,0,COALESCE(created_at,strftime('%s','now'))
+SELECT id,'linkedin',LOWER(TRIM(LTRIM(TRIM(linkedin_handle),'@'))),0,0,COALESCE(created_at,strftime('%s','now'))
 FROM contacts WHERE TRIM(COALESCE(linkedin_handle,''))!='';
 
 INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
 SELECT id,'facebook',
        CASE
          WHEN LOWER(TRIM(fb_url)) GLOB '*facebook.com/*'
-           THEN SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), '.com/') + 5)
+           THEN LOWER(SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), 'facebook.com/') + 13))
          WHEN LOWER(TRIM(fb_url)) GLOB '*fb.com/*'
-           THEN SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), 'fb.com/') + 7)
+           THEN LOWER(SUBSTR(TRIM(fb_url), INSTR(LOWER(TRIM(fb_url)), 'fb.com/') + 7))
          ELSE LOWER(TRIM(LTRIM(TRIM(fb_url),'@')))
        END,
-       1,0,COALESCE(created_at,strftime('%s','now'))
+       0,0,COALESCE(created_at,strftime('%s','now'))
 FROM contacts WHERE TRIM(COALESCE(fb_url,''))!='';
 
 SELECT 'pre_drop_counts';
@@ -199,6 +200,41 @@ CREATE VIRTUAL TABLE search_index USING fts5(
     contact_id UNINDEXED,
     content
 );
+
+INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+SELECT
+    'contact',
+    c.id,
+    c.id,
+    TRIM(
+        COALESCE(c.full_name, '') || ' ' ||
+        COALESCE(c.tg_id, '') || ' ' ||
+        COALESCE(c.wa_jid, '') || ' ' ||
+        COALESCE(c.cc_club_id, '') || ' ' ||
+        COALESCE(c.cc_upline_id, '') || ' ' ||
+        COALESCE(c.country_code, '') || ' ' ||
+        COALESCE(c.city, '') || ' ' ||
+        COALESCE(c.dossier_summary, '') || ' ' ||
+        COALESCE(c.extra_json, '') || ' ' ||
+        COALESCE((
+            SELECT GROUP_CONCAT(
+                CASE WHEN ch.type_code = 'phone' THEN ch.value || ' +' || ch.value ELSE ch.value END,
+                ' '
+            )
+            FROM contact_channels ch
+            WHERE ch.contact_id = c.id
+        ), '')
+    )
+FROM contacts c;
+
+INSERT INTO search_index (entity_type, entity_id, contact_id, content)
+SELECT
+    'interaction',
+    i.id,
+    i.contact_id,
+    TRIM(i.content)
+FROM interactions i
+WHERE TRIM(COALESCE(i.content, '')) != '';
 
 INSERT INTO schema_migrations(identifier,applied_at)
 VALUES ('v11_contact_channels',strftime('%s','now'));

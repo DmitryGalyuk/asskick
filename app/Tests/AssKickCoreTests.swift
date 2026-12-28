@@ -87,6 +87,99 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(registry.evaluate("https://vm.tiktok.com/abc"), .error("Короткие ссылки TikTok не поддерживаются"))
     }
 
+    func testChannelRegistryDoesNotMisclassifyNumericURLsAndHandlesAsPhone() throws {
+        let channelTypes = try dbManager.dbWriter.read { db in try ContactChannelType.fetchAll(db) }
+        let registry = ContactChannelRegistry(channelTypes: channelTypes)
+
+        XCTAssertEqual(
+            registry.evaluate("https://www.facebook.com/profile.php?id=100012345678901"),
+            .channel(.init(typeCode: "facebook", value: "profile.php?id=100012345678901"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://wa.me/48500123456"),
+            .channel(.init(typeCode: "whatsapp", value: "48500123456"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("viber://chat/?number=%2B48500123456"),
+            .channel(.init(typeCode: "viber", value: "48500123456"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.youtube.com/watch?v=12345678901"),
+            .channel(.init(typeCode: "youtube", value: "https://www.youtube.com/watch?v=12345678901"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.tiktok.com/@user/video/7123456789012345678"),
+            .channel(.init(typeCode: "tiktok", value: "user"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("anna_19905"),
+            .ambiguous(["telegram","instagram","threads","youtube","tiktok","linkedin","facebook"])
+        )
+
+        XCTAssertNil(Normalization.normalizePhone("anna_19905"))
+        XCTAssertNil(Normalization.normalizePhone("https://wa.me/48500123456"))
+        XCTAssertNil(Normalization.normalizePhone("viber://chat/?number=%2B48500123456"))
+        XCTAssertNil(Normalization.normalizePhone("a@b12345.com"))
+        XCTAssertEqual(Normalization.normalizePhone("+48 (500) 123-456")?.digits, "48500123456")
+    }
+
+    func testEmailRejectsDoubleAtAndEmptyLocalPart() throws {
+        let channelTypes = try dbManager.dbWriter.read { db in try ContactChannelType.fetchAll(db) }
+        let registry = ContactChannelRegistry(channelTypes: channelTypes)
+        let emailMeta = try XCTUnwrap(registry.meta(for: "email"))
+
+        if case .success = EmailChannelStrategy().parseAndNormalize("a@@example.com", meta: emailMeta) {
+            XCTFail("Expected double-@ email to fail")
+        }
+        if case .success = EmailChannelStrategy().parseAndNormalize("@example.com", meta: emailMeta) {
+            XCTFail("Expected empty local-part email to fail")
+        }
+        if case .channel(let input) = registry.evaluate("a@@example.com"), input.typeCode == "email" {
+            XCTFail("Registry must not classify double-@ input as email")
+        }
+    }
+
+    func testThreadsRejectsSubdomainSpoofing() throws {
+        let channelTypes = try dbManager.dbWriter.read { db in try ContactChannelType.fetchAll(db) }
+        let registry = ContactChannelRegistry(channelTypes: channelTypes)
+        let threadsMeta = try XCTUnwrap(registry.meta(for: "threads"))
+
+        XCTAssertEqual(
+            registry.evaluate("https://threads.net/@anna"),
+            .channel(.init(typeCode: "threads", value: "anna"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.threads.com/@anna"),
+            .channel(.init(typeCode: "threads", value: "anna"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://threads.net.evil.com/@anna"),
+            .channel(.init(typeCode: "link", value: "https://threads.net.evil.com/@anna"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://evil.threads.net/@anna"),
+            .channel(.init(typeCode: "link", value: "https://evil.threads.net/@anna"))
+        )
+        if case .success = ThreadsChannelStrategy().parseAndNormalize("https://threads.net.evil.com/@anna", meta: threadsMeta) {
+            XCTFail("Expected spoofed threads host to fail")
+        }
+        if case .success = ThreadsChannelStrategy().parseAndNormalize("https://evil.threads.net/@anna", meta: threadsMeta) {
+            XCTFail("Expected unauthorized threads subdomain to fail")
+        }
+    }
+
+    func testPhoneDerivedChipsHaveUniqueIDsAcrossMultiplePhones() {
+        let strategy = PhoneChannelStrategy()
+        let first = ContactChannel(contactId: 1, typeCode: "phone", value: "48500111222")
+        let second = ContactChannel(contactId: 1, typeCode: "phone", value: "48500333444")
+
+        let chips = [first, second].flatMap {
+            strategy.derivedChips(from: $0, existingTypeCodes: [])
+        }
+        XCTAssertEqual(chips.count, 6)
+        XCTAssertEqual(Set(chips.map(\.id)).count, 6)
+    }
+
     @MainActor
     func testChannelMutationDefersListRefreshAndUpdatesInspector() async throws {
         let contact = try makeStoreContact("Channel Contact")

@@ -62,7 +62,12 @@ private struct ContactDetailEditor: View {
     @State private var referrerSearchText: String = ""
     @State private var isReferrerSearchPresented: Bool = false
     @State private var isDetailsExpanded: Bool = true
-    @State private var isChannelPopoverPresented = false
+    private enum ChannelPopoverAnchor {
+        case header
+        case details
+    }
+
+    @State private var activeChannelPopover: ChannelPopoverAnchor?
     @State private var channelInput = ""
     @State private var channelError: String?
     @State private var editingChannelID: Int64?
@@ -206,9 +211,8 @@ private struct ContactDetailEditor: View {
                         ForEach(derivedChannels) { channel in derivedChannelChip(channel) }
 
                         Button {
-                            channelInput = ""
-                            channelError = nil
-                            isChannelPopoverPresented = true
+                            resetChannelPopoverDraft()
+                            activeChannelPopover = .header
                         } label: {
                             Image(systemName: "plus")
                                 .font(.caption2.weight(.semibold))
@@ -217,7 +221,7 @@ private struct ContactDetailEditor: View {
                         }
                         .buttonStyle(.plain)
                         .help("Добавить способ связи")
-                        .popover(isPresented: $isChannelPopoverPresented, arrowEdge: .bottom) {
+                        .popover(isPresented: channelPopoverBinding(for: .header), arrowEdge: .bottom) {
                             channelPopover
                         }
                     }
@@ -241,16 +245,24 @@ private struct ContactDetailEditor: View {
     private func channelChip(_ channel: ContactChannel) -> some View {
         if let meta = store.channelRegistry.meta(for: channel.typeCode) {
             let strategy = store.channelRegistry.strategy(for: channel.typeCode)
-            if let url = strategy.openURL(for: channel, meta: meta) {
-                Button {
-                    NSWorkspace.shared.open(url)
-                } label: {
+            let url = strategy.openURL(for: channel, meta: meta)
+            Group {
+                if let url {
+                    Button {
+                        NSWorkspace.shared.open(url)
+                    } label: {
+                        channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta))
+                    }
+                    .buttonStyle(.plain)
+                    .help(url.absoluteString)
+                } else {
                     channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta))
+                        .help(strategy.copyValue(for: channel, meta: meta))
                 }
-                .buttonStyle(.plain)
-                .help(url.absoluteString)
-                .contextMenu {
-                    ForEach(strategy.commands(for: channel, meta: meta)) { command in
+            }
+            .contextMenu {
+                ForEach(strategy.commands(for: channel, meta: meta)) { command in
+                    if command.id != "open" || url != nil {
                         Button(role: command.isDestructive ? .destructive : nil) {
                             perform(command.id, for: channel, strategy: strategy, meta: meta)
                         } label: {
@@ -260,6 +272,80 @@ private struct ContactDetailEditor: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func channelDetailRow(_ channel: ContactChannel) -> some View {
+        if let meta = store.channelRegistry.meta(for: channel.typeCode) {
+            let strategy = store.channelRegistry.strategy(for: channel.typeCode)
+            let url = strategy.openURL(for: channel, meta: meta)
+            let valueText = channelDetailValue(for: channel, strategy: strategy, meta: meta)
+            HStack(spacing: 6) {
+                if let url {
+                    Button {
+                        NSWorkspace.shared.open(url)
+                    } label: {
+                        channelLabel(icon: meta.icon, title: valueText)
+                    }
+                    .buttonStyle(.plain)
+                    .help(url.absoluteString)
+                } else {
+                    channelLabel(icon: meta.icon, title: valueText)
+                        .help(strategy.copyValue(for: channel, meta: meta))
+                }
+                Text(meta.title)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .contextMenu {
+                ForEach(strategy.commands(for: channel, meta: meta)) { command in
+                    if command.id != "open" || url != nil {
+                        Button(role: command.isDestructive ? .destructive : nil) {
+                            perform(command.id, for: channel, strategy: strategy, meta: meta)
+                        } label: {
+                            Label(command.title, systemImage: command.symbolName)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func channelDetailValue(
+        for channel: ContactChannel,
+        strategy: any ContactChannelStrategy,
+        meta: ContactChannelType
+    ) -> String {
+        switch channel.typeCode {
+        case "phone", "whatsapp", "viber":
+            return "+\(channel.value)"
+        case "telegram", "instagram", "threads", "tiktok", "linkedin":
+            return channel.value.hasPrefix("@") ? channel.value : "@\(channel.value)"
+        default:
+            return strategy.copyValue(for: channel, meta: meta)
+        }
+    }
+
+    private func channelPopoverBinding(for anchor: ChannelPopoverAnchor) -> Binding<Bool> {
+        Binding(
+            get: { activeChannelPopover == anchor },
+            set: { isPresented in
+                if isPresented {
+                    activeChannelPopover = anchor
+                } else if activeChannelPopover == anchor {
+                    activeChannelPopover = nil
+                    resetChannelPopoverDraft()
+                }
+            }
+        )
+    }
+
+    private func resetChannelPopoverDraft() {
+        channelInput = ""
+        channelError = nil
+        editingChannelID = nil
+        editingChannelTypeCode = nil
     }
 
     @ViewBuilder
@@ -361,11 +447,8 @@ private struct ContactDetailEditor: View {
             store.updateChannel(id: $0, input: input, contactId: contactId)
         } ?? store.addChannel(input, to: contactId)
         if saved {
-            channelInput = ""
-            channelError = nil
-            editingChannelID = nil
-            editingChannelTypeCode = nil
-            isChannelPopoverPresented = false
+            resetChannelPopoverDraft()
+            activeChannelPopover = nil
         } else {
             channelError = store.lastErrorMessage ?? "Не удалось сохранить способ связи."
         }
@@ -379,11 +462,8 @@ private struct ContactDetailEditor: View {
                 store.updateChannel(id: $0, input: input, contactId: contactId)
             } ?? store.addChannel(input, to: contactId)
             if saved {
-                channelInput = ""
-                channelError = nil
-                editingChannelID = nil
-                editingChannelTypeCode = nil
-                isChannelPopoverPresented = false
+                resetChannelPopoverDraft()
+                activeChannelPopover = nil
             } else {
                 channelError = store.lastErrorMessage ?? "Не удалось сохранить способ связи."
             }
@@ -410,7 +490,7 @@ private struct ContactDetailEditor: View {
             channelError = nil
             editingChannelID = channel.id
             editingChannelTypeCode = channel.typeCode
-            isChannelPopoverPresented = true
+            activeChannelPopover = .header
         case "delete":
             store.deleteChannel(channel)
         default:
@@ -521,23 +601,20 @@ private struct ContactDetailEditor: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button {
-                            channelInput = ""
-                            channelError = nil
-                            editingChannelID = nil
-                            editingChannelTypeCode = nil
-                            isChannelPopoverPresented = true
+                            resetChannelPopoverDraft()
+                            activeChannelPopover = .details
                         } label: {
                             Image(systemName: "plus")
                         }
                         .buttonStyle(.plain)
                         .help("Добавить способ связи")
-                        .popover(isPresented: $isChannelPopoverPresented, arrowEdge: .trailing) {
+                        .popover(isPresented: channelPopoverBinding(for: .details), arrowEdge: .trailing) {
                             channelPopover
                         }
                     }
 
                     ForEach(inspectorStore.channels) { channel in
-                        channelChip(channel)
+                        channelDetailRow(channel)
                     }
                 }
 
@@ -1050,7 +1127,7 @@ private struct ContactDetailEditor: View {
                 let window = event.window,
                 window.isKeyWindow,
                 !window.isSheet,
-                !isChannelPopoverPresented,
+                activeChannelPopover == nil,
                 !isReferrerSearchPresented,
                 !(window.firstResponder is NSText) else {
                 return event

@@ -8,9 +8,17 @@ enum Normalization {
     }
 
     /// Normalizes a raw phone string into digits-only and E.164-like representation.
-    /// Returns `nil` when the input contains fewer than 5 digits.
+    /// Accepts only digits, whitespace, '+', '-', '(', ')', and returns `nil` when fewer than 5 digits remain.
     static func normalizePhone(_ raw: String) -> NormalizedPhone? {
-        let digits = raw.unicodeScalars
+        let allowed = CharacterSet.decimalDigits
+            .union(.whitespaces)
+            .union(CharacterSet(charactersIn: "+-()"))
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return nil
+        }
+        let digits = trimmed.unicodeScalars
             .filter { CharacterSet.decimalDigits.contains($0) }
             .map(String.init)
             .joined()

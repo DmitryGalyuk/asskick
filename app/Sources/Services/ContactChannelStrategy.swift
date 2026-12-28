@@ -124,9 +124,9 @@ struct PhoneChannelStrategy: ContactChannelStrategy {
     func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? { URL(string: "tel:+\(channel.value)") }
     func derivedChips(from channel: ContactChannel, existingTypeCodes: Set<String>) -> [DerivedChannelChip] {
         [
-            existingTypeCodes.contains("whatsapp") ? nil : DerivedChannelChip(id: "whatsapp", typeCode: "whatsapp", title: "WhatsApp", value: channel.value),
-            existingTypeCodes.contains("viber") ? nil : DerivedChannelChip(id: "viber", typeCode: "viber", title: "Viber", value: channel.value),
-            existingTypeCodes.contains("telegram") ? nil : DerivedChannelChip(id: "telegram", typeCode: "telegram", title: "Telegram", value: "+\(channel.value)")
+            existingTypeCodes.contains("whatsapp") ? nil : DerivedChannelChip(id: "whatsapp:\(channel.value)", typeCode: "whatsapp", title: "WhatsApp", value: channel.value),
+            existingTypeCodes.contains("viber") ? nil : DerivedChannelChip(id: "viber:\(channel.value)", typeCode: "viber", title: "Viber", value: channel.value),
+            existingTypeCodes.contains("telegram") ? nil : DerivedChannelChip(id: "telegram:\(channel.value)", typeCode: "telegram", title: "Telegram", value: "+\(channel.value)")
         ].compactMap { $0 }
     }
 }
@@ -136,8 +136,8 @@ struct EmailChannelStrategy: ContactChannelStrategy {
     func matches(_ raw: String, meta: ContactChannelType) -> Bool { parseAndNormalize(raw, meta: meta).isSuccess }
     func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
         let value = ChannelValidation.trim(raw).lowercased()
-        let parts = value.split(separator: "@")
-        guard parts.count == 2, !value.contains(where: \.isWhitespace),
+        let parts = value.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !value.contains(where: \.isWhitespace),
               parts[1].split(separator: ".").count >= 2,
               parts[1].split(separator: ".").allSatisfy({ !$0.isEmpty }) else {
             return .failure(ChannelValidationError(message: "Введите корректный email"))
@@ -217,7 +217,7 @@ struct FacebookChannelStrategy: ContactChannelStrategy { let typeCode="facebook"
 struct ThreadsChannelStrategy: ContactChannelStrategy {
     let typeCode="threads"; var supportsQuickHandleButton:Bool{true}
     func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);if let c=URLComponents(string:v.contains("://") ? v:"https://\(v)"),let h=c.host?.lowercased(),h.contains("threads."),let seg=c.path.split(separator:"/").first{return.success(.init(typeCode:typeCode,value:String(seg).trimmingCharacters(in:CharacterSet(charactersIn:"@")).lowercased()))};guard let handle=ChannelValidation.handle(v)else{return.failure(.init(message:"Введите корректный хендл"))};return.success(.init(typeCode:typeCode,value:handle.lowercased()))}
+    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);if let c=URLComponents(string:v.contains("://") ? v:"https://\(v)"),let h=c.host?.lowercased(),["threads.net","www.threads.net","threads.com","www.threads.com"].contains(h),let seg=c.path.split(separator:"/").first{return.success(.init(typeCode:typeCode,value:String(seg).trimmingCharacters(in:CharacterSet(charactersIn:"@")).lowercased()))};guard let handle=ChannelValidation.handle(v)else{return.failure(.init(message:"Введите корректный хендл"))};return.success(.init(typeCode:typeCode,value:handle.lowercased()))}
     func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{parseAndNormalize(raw,meta:meta)}
 }
 
@@ -280,6 +280,16 @@ struct TemplateChannelStrategy: ContactChannelStrategy {
     let typeCode:String
     func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
     func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);guard !v.isEmpty else{return.failure(.init(message:"Введите значение"))};if let regex=meta.matchRegex,!regex.isEmpty,let re=try?NSRegularExpression(pattern:regex),re.firstMatch(in:v,range:NSRange(v.startIndex...,in:v))==nil{return.failure(.init(message:"Введите корректное значение"))};return.success(.init(typeCode:typeCode,value:v))}
+    func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
+        let lowercasedValue = channel.value.lowercased()
+        if lowercasedValue.hasPrefix("http://") || lowercasedValue.hasPrefix("https://") {
+            return URL(string: channel.value)
+        }
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#/")
+        let encoded = channel.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? channel.value
+        return URL(string: meta.urlTemplate.replacingOccurrences(of: "{value}", with: encoded))
+    }
 }
 
 enum ChannelRegistryDetection: Equatable {
@@ -313,9 +323,6 @@ final class ContactChannelRegistry {
         if EmailChannelStrategy().matches(value,meta:meta(for:"email") ?? emptyMeta("email")) {
             return parse(value,code:"email")
         }
-        if Normalization.normalizePhone(value) != nil {
-            return parse(value,code:"phone")
-        }
 
         let isURLLike=value.contains("://") || value.hasPrefix("www.") || value.contains("/")
         if isURLLike {
@@ -337,6 +344,10 @@ final class ContactChannelRegistry {
                 return result
             }
             return parse(value,code:"link")
+        }
+
+        if Normalization.normalizePhone(value) != nil {
+            return parse(value,code:"phone")
         }
 
         let quickCodes=["telegram","instagram","threads","youtube","tiktok","linkedin","facebook"]
