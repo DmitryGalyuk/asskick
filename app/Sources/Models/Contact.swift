@@ -7,14 +7,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
 
     var id: Int64?
     var fullName: String
-
-    var tgUsername: String?
     var tgId: String?
     var waJid: String?
-    var igHandle: String?
-    var fbUrl: String?
-    var tiktokHandle: String?
-    var linkedinHandle: String?
 
     var ccClubId: String?
     var ccRegistered: Bool
@@ -44,13 +38,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
     enum CodingKeys: String, CodingKey {
         case id
         case fullName = "full_name"
-        case tgUsername = "tg_username"
         case tgId = "tg_id"
         case waJid = "wa_jid"
-        case igHandle = "ig_handle"
-        case fbUrl = "fb_url"
-        case tiktokHandle = "tiktok_handle"
-        case linkedinHandle = "linkedin_handle"
         case ccClubId = "cc_club_id"
         case ccRegistered = "cc_registered"
         case ccUplineId = "cc_upline_id"
@@ -75,13 +64,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
     init(
         id: Int64? = nil,
         fullName: String,
-        tgUsername: String? = nil,
         tgId: String? = nil,
         waJid: String? = nil,
-        igHandle: String? = nil,
-        fbUrl: String? = nil,
-        tiktokHandle: String? = nil,
-        linkedinHandle: String? = nil,
         ccClubId: String? = nil,
         ccRegistered: Bool = false,
         ccUplineId: String? = nil,
@@ -104,13 +88,8 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
     ) {
         self.id = id
         self.fullName = fullName
-        self.tgUsername = tgUsername
         self.tgId = tgId
         self.waJid = waJid
-        self.igHandle = igHandle
-        self.fbUrl = fbUrl
-        self.tiktokHandle = tiktokHandle
-        self.linkedinHandle = linkedinHandle
         self.ccClubId = ccClubId
         self.ccRegistered = ccRegistered
         self.ccUplineId = ccUplineId
@@ -136,50 +115,4 @@ struct Contact: Identifiable, Codable, Hashable, FetchableRecord, MutablePersist
         id = inserted.rowID
     }
 
-    func socialHandle(for platform: SocialPlatform) -> String? {
-        switch platform {
-        case .telegram: return tgUsername
-        case .instagram: return igHandle
-        case .tiktok: return tiktokHandle
-        case .linkedin: return linkedinHandle
-        case .facebook: return fbUrl
-        }
-    }
-}
-
-/// Normalized phone number belonging to a contact (`contact_phones` table).
-struct ContactPhone: Identifiable, Codable, Hashable, FetchableRecord, MutablePersistableRecord {
-    static let databaseTableName = "contact_phones"
-
-    var id: Int64?
-    var contactId: Int64
-    var phoneE164: String
-    var phoneDigits: String
-    var label: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case contactId = "contact_id"
-        case phoneE164 = "phone_e164"
-        case phoneDigits = "phone_digits"
-        case label
-    }
-
-    init(
-        id: Int64? = nil,
-        contactId: Int64,
-        phoneE164: String,
-        phoneDigits: String,
-        label: String? = "mobile"
-    ) {
-        self.id = id
-        self.contactId = contactId
-        self.phoneE164 = phoneE164
-        self.phoneDigits = phoneDigits
-        self.label = label
-    }
-
-    mutating func didInsert(_ inserted: InsertionSuccess) {
-        id = inserted.rowID
-    }
 }

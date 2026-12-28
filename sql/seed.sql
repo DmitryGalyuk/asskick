@@ -10,6 +10,22 @@ INSERT INTO relationship_levels (code, title, sort_order, is_active) VALUES
     ('close', 'Близкий', 3, 1)
 ON CONFLICT(code) DO NOTHING;
 
+-- 10. contact_channel_types
+INSERT INTO contact_channel_types (code, title, icon, url_template, match_regex, sort_order, is_active) VALUES
+    ('phone', 'Телефон', 'phone', 'tel:+{value}', NULL, 10, 1),
+    ('email', 'Почта', 'envelope', 'mailto:{value}', '^[^@\s]+@[^@\s]+\.[^\s]+$', 20, 1),
+    ('telegram', 'Telegram', 'paperplane', 'https://t.me/{value}', '(?:^|/)(?:t\.me|telegram\.me)/', 30, 1),
+    ('whatsapp', 'WhatsApp', 'message', 'https://wa.me/{value}', '(?:wa\.me|api\.whatsapp\.com)', 40, 1),
+    ('viber', 'Viber', 'message', 'viber://chat/?number=%2B{value}', '^viber://', 50, 1),
+    ('instagram', 'Instagram', 'camera', 'https://www.instagram.com/{value}/', 'instagram\.com/', 60, 1),
+    ('threads', 'Threads', 'at', 'https://www.threads.net/@{value}', 'threads\.(?:net|com)/', 70, 1),
+    ('youtube', 'YouTube', 'play.rectangle', '{value}', '(?:youtube\.com|youtu\.be)/', 80, 1),
+    ('tiktok', 'TikTok', 'monogram:TT', 'https://www.tiktok.com/@{value}', 'tiktok\.com/', 90, 1),
+    ('linkedin', 'LinkedIn', 'monogram:in', 'https://www.linkedin.com/in/{value}/', 'linkedin\.com/in/', 100, 1),
+    ('facebook', 'Facebook', 'monogram:f', 'https://www.facebook.com/{value}', '(?:facebook\.com|fb\.com)/', 110, 1),
+    ('link', 'Ссылка', 'link', '{value}', NULL, 999, 1)
+ON CONFLICT(code) DO NOTHING;
+
 -- 2. contact_stages
 INSERT INTO contact_stages (code, title, sort_order, is_active) VALUES
     ('declined', 'Отказ', 0, 1),

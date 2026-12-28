@@ -22,8 +22,10 @@ enum DemoDataService {
                 ContactDraft(
                     fullName: "Анна Ковалёва",
                     phone: "+48501234567",
-                    tgUsername: "anna_kovaleva",
-                    igHandle: "anna.wellness.pl",
+                    channels: [
+                        NormalizedChannelInput(typeCode: "telegram", value: "anna_kovaleva"),
+                        NormalizedChannelInput(typeCode: "instagram", value: "anna.wellness.pl")
+                    ],
                     countryCode: "PL",
                     city: "Варшава",
                     birthDay: bdaySoonComponents.day,
@@ -41,7 +43,7 @@ enum DemoDataService {
                 ContactDraft(
                     fullName: "Максим Орлов",
                     phone: "+48602987654",
-                    tgUsername: "max_orlov_biz",
+                    channels: [NormalizedChannelInput(typeCode: "telegram", value: "max_orlov_biz")],
                     countryCode: "PL",
                     city: "Варшава",
                     birthDay: 18,
@@ -59,8 +61,10 @@ enum DemoDataService {
                 ContactDraft(
                     fullName: "Елена Морозова",
                     phone: "+4917611223344",
-                    tgUsername: "elena_berlin",
-                    igHandle: "elena.morozova.de",
+                    channels: [
+                        NormalizedChannelInput(typeCode: "telegram", value: "elena_berlin"),
+                        NormalizedChannelInput(typeCode: "instagram", value: "elena.morozova.de")
+                    ],
                     countryCode: "DE",
                     city: "Берлин",
                     birthDay: bdayTodayComponents.day,
@@ -78,7 +82,7 @@ enum DemoDataService {
                 ContactDraft(
                     fullName: "Дмитрий Волков",
                     phone: "+48511333444",
-                    tgUsername: "dvolkov_pl",
+                    channels: [NormalizedChannelInput(typeCode: "telegram", value: "dvolkov_pl")],
                     countryCode: "PL",
                     city: "Краков",
                     birthDay: 11,
@@ -95,7 +99,7 @@ enum DemoDataService {
                 ContactDraft(
                     fullName: "Светлана Белова",
                     phone: "+420777888999",
-                    tgUsername: "sveta_prague",
+                    channels: [NormalizedChannelInput(typeCode: "telegram", value: "sveta_prague")],
                     countryCode: "CZ",
                     city: "Прага",
                     birthDay: 22,
@@ -112,7 +116,7 @@ enum DemoDataService {
                 ContactDraft(
                     fullName: "Артём Громов",
                     phone: "+79165550011",
-                    tgUsername: "artem_grom",
+                    channels: [NormalizedChannelInput(typeCode: "telegram", value: "artem_grom")],
                     countryCode: "RU",
                     city: "Москва",
                     relationshipLevel: .unknown,

@@ -88,14 +88,8 @@ CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     full_name TEXT NOT NULL,
 
-    -- Messenger & Social Handles (auto-normalized via triggers)
-    tg_username TEXT,
     tg_id TEXT,
     wa_jid TEXT,
-    ig_handle TEXT,
-    fb_url TEXT,
-    tiktok_handle TEXT,
-    linkedin_handle TEXT,
 
     -- External Backoffice Identifiers
     cc_club_id TEXT,
@@ -133,45 +127,40 @@ CREATE TABLE IF NOT EXISTS contacts (
     updated_at INTEGER NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_contacts_tg_username ON contacts(tg_username);
 CREATE INDEX IF NOT EXISTS idx_contacts_tg_id ON contacts(tg_id);
 CREATE INDEX IF NOT EXISTS idx_contacts_wa_jid ON contacts(wa_jid);
-CREATE INDEX IF NOT EXISTS idx_contacts_ig_handle ON contacts(ig_handle);
 CREATE INDEX IF NOT EXISTS idx_contacts_cc_club_id ON contacts(cc_club_id);
 CREATE INDEX IF NOT EXISTS idx_contacts_birthday ON contacts(birth_month, birth_day);
 CREATE INDEX IF NOT EXISTS idx_contacts_stage ON contacts(stage);
 
--- Triggers to normalize handles (strip '@' and lowercase) on insert/update
-CREATE TRIGGER IF NOT EXISTS trg_contacts_normalize_insert
-AFTER INSERT ON contacts
-BEGIN
-    UPDATE contacts
-    SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
-        ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
-    WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS trg_contacts_normalize_update
-AFTER UPDATE OF tg_username, ig_handle ON contacts
-BEGIN
-    UPDATE contacts
-    SET tg_username = NULLIF(LOWER(TRIM(LTRIM(NEW.tg_username, '@'))), ''),
-        ig_handle   = NULLIF(LOWER(TRIM(LTRIM(NEW.ig_handle, '@'))), '')
-    WHERE id = NEW.id;
-END;
-
--- 3. Normalized Phones (1-to-many for deduplication)
--- @table-kind: transactional
-CREATE TABLE IF NOT EXISTS contact_phones (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    phone_e164 TEXT NOT NULL UNIQUE,   -- e.g. '+48500111222'
-    phone_digits TEXT NOT NULL UNIQUE, -- digits only, e.g. '48500111222'
-    label TEXT DEFAULT 'mobile'
+-- 3. Unified Contact Channels
+-- @table-kind: lookup
+CREATE TABLE IF NOT EXISTS contact_channel_types (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    url_template TEXT NOT NULL,
+    match_regex TEXT,
+    sort_order INTEGER NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1
 );
 
-CREATE INDEX IF NOT EXISTS idx_contact_phones_contact_id ON contact_phones(contact_id);
-CREATE INDEX IF NOT EXISTS idx_contact_phones_suffix ON contact_phones(SUBSTR(phone_digits, -9));
+-- @table-kind: transactional
+CREATE TABLE IF NOT EXISTS contact_channels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    type_code TEXT NOT NULL REFERENCES contact_channel_types(code),
+    value TEXT NOT NULL,
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    UNIQUE(contact_id, type_code, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_contact_channels_contact_id
+    ON contact_channels(contact_id, sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_contact_channels_lookup
+    ON contact_channels(type_code, value);
 
 -- 4. Potential Duplicate Pairs (populated by batch connectors for user review)
 -- @table-kind: transactional

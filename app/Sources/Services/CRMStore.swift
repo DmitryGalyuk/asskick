@@ -21,6 +21,7 @@ final class CRMStore {
     let databaseManager: DatabaseManager
     let deduplicationService: DeduplicationService
     let inspectorStore: InspectorStore
+    let channelRegistry: ContactChannelRegistry
 
     var sidebarSelection: SidebarSelection = .allContacts {
         didSet {
@@ -46,7 +47,7 @@ final class CRMStore {
 
     private(set) var allContacts: [ContactListItem] = []
     private(set) var contactListRevision = 0
-    private(set) var phonesByContactId: [Int64: [ContactPhone]] = [:]
+    private(set) var channelsByContactId: [Int64: [ContactChannel]] = [:]
     private(set) var events: [Event] = []
     private(set) var participantsByEventId: [Int64: [EventParticipant]] = [:]
     private(set) var reminders: [Reminder] = []
@@ -78,6 +79,18 @@ final class CRMStore {
         self.databaseManager = databaseManager
         self.deduplicationService = DeduplicationService(databaseManager: databaseManager)
         self.inspectorStore = InspectorStore(databaseManager: databaseManager)
+        do {
+            let types = try databaseManager.dbWriter.read { db in
+                try ContactChannelType
+                    .filter(Column("is_active") == true)
+                    .order(Column("sort_order").asc)
+                    .fetchAll(db)
+            }
+            self.channelRegistry = ContactChannelRegistry(channelTypes: types)
+        } catch {
+            self.channelRegistry = ContactChannelRegistry()
+            self.lastErrorMessage = error.localizedDescription
+        }
         startMainObservation()
     }
 
@@ -213,8 +226,8 @@ final class CRMStore {
         }
 
         let observation = ValueObservation.tracking { db -> MainSnapshot in
-            let phones = try ContactPhone.fetchAll(db)
-            let phonesGrouped = Dictionary(grouping: phones, by: \.contactId)
+            let channels = try ContactChannel.fetchAll(db)
+            let channelsGrouped = Dictionary(grouping: channels, by: \.contactId)
 
             let events = try Event
                 .filter(Column("is_active") == true)
@@ -256,7 +269,7 @@ final class CRMStore {
             }
 
             return MainSnapshot(
-                phonesByContactId: phonesGrouped,
+                channelsByContactId: channelsGrouped,
                 events: events,
                 participantsByEventId: participantsGrouped,
                 reminders: reminders,
@@ -280,7 +293,7 @@ final class CRMStore {
                 guard let self else { return }
                 let birthdays = (try? self.deduplicationService.fetchUpcomingBirthdays(withinDays: 14)) ?? []
                 DispatchQueue.main.async {
-                    self.phonesByContactId = snapshot.phonesByContactId
+                    self.channelsByContactId = snapshot.channelsByContactId
                     self.events = snapshot.events
                     self.participantsByEventId = snapshot.participantsByEventId
                     self.reminders = snapshot.reminders
@@ -332,39 +345,29 @@ final class CRMStore {
     }
 
     @discardableResult
-    func setSocialHandle(_ rawValue: String?, for platform: SocialPlatform, to contactId: Int64) -> Bool {
-        let normalized: String?
-        if Normalization.nilIfBlank(rawValue) == nil {
-            normalized = nil
-        } else if let rawValue, let value = SocialHandleNormalizer.normalize(rawValue, for: platform) {
-            normalized = value
-        } else {
-            lastErrorMessage = "Не удалось распознать хендл \(platform.title)."
-            return false
-        }
-
+    func addChannel(_ input: NormalizedChannelInput, to contactId: Int64) -> Bool {
         do {
-            let saved = try databaseManager.dbWriter.write { db -> Contact in
-                guard var contact = try Contact.fetchOne(db, key: contactId) else {
-                    throw DatabaseError.invalidContactID
+            try databaseManager.dbWriter.write { db in
+                let existing = try ContactChannel
+                    .filter(Column("contact_id") == contactId
+                            && Column("type_code") == input.typeCode
+                            && Column("value") == input.value)
+                    .fetchOne(db)
+                guard existing == nil else {
+                    throw DatabaseError.invalidDatabaseArgument("Такой способ связи уже добавлен.")
                 }
-                switch platform {
-                case .telegram:
-                    contact.tgUsername = normalized
-                case .instagram:
-                    contact.igHandle = normalized
-                case .tiktok:
-                    contact.tiktokHandle = normalized
-                case .linkedin:
-                    contact.linkedinHandle = normalized
-                case .facebook:
-                    contact.fbUrl = normalized
+                _ = try databaseManager.addChannel(input, to: contactId, in: db)
+                guard input.typeCode == "phone" else { return }
+                guard var contact = try Contact.fetchOne(db, key: contactId),
+                      Normalization.nilIfBlank(contact.countryCode) == nil,
+                      let detected = CountryCatalog.detectCountry(fromPhone: "+\(input.value)") else {
+                    return
                 }
-                return try databaseManager.saveContact(contact, in: db)
+                contact.countryCode = detected
+                _ = try databaseManager.saveContact(contact, in: db)
             }
             handleContactListMutation(for: contactId)
-            inspectorStore.updateContact(saved)
-            inspectorStore.hasUnsavedContactChanges = false
+            refreshInspectorChannels(for: contactId)
             return true
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -372,34 +375,34 @@ final class CRMStore {
         }
     }
 
-    func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) {
+    @discardableResult
+    func updateChannel(id: Int64, input: NormalizedChannelInput, contactId: Int64) -> Bool {
         do {
-            _ = try databaseManager.dbWriter.write { db -> Void in
-                _ = try databaseManager.addPhone(rawPhone, label: label, to: contactId, in: db)
-                guard var contact = try Contact.fetchOne(db, key: contactId),
-                      Normalization.nilIfBlank(contact.countryCode) == nil,
-                      let detected = CountryCatalog.detectCountry(fromPhone: rawPhone) else {
-                    return
-                }
-                contact.countryCode = detected
-                _ = try databaseManager.saveContact(contact, in: db)
+            try databaseManager.dbWriter.write { db in
+                try db.execute(
+                    sql: "UPDATE contact_channels SET type_code = ?, value = ? WHERE id = ? AND contact_id = ?",
+                    arguments: [input.typeCode, input.value, id, contactId]
+                )
+                try databaseManager.reindexContact(contactId: contactId, in: db)
             }
             handleContactListMutation(for: contactId)
-            inspectorStore.reloadSelectedContact()
+            refreshInspectorChannels(for: contactId)
+            return true
         } catch {
             lastErrorMessage = error.localizedDescription
+            return false
         }
     }
 
-    func deletePhone(_ phone: ContactPhone) {
-        guard let phoneId = phone.id else { return }
+    func deleteChannel(_ channel: ContactChannel) {
+        guard let channelId = channel.id else { return }
         do {
             try databaseManager.dbWriter.write { db in
-                _ = try ContactPhone.deleteOne(db, key: phoneId)
-                try databaseManager.reindexContact(contactId: phone.contactId, in: db)
+                _ = try ContactChannel.deleteOne(db, key: channelId)
+                try databaseManager.reindexContact(contactId: channel.contactId, in: db)
             }
-            handleContactListMutation(for: phone.contactId)
-            inspectorStore.reloadSelectedContact()
+            handleContactListMutation(for: channel.contactId)
+            refreshInspectorChannels(for: channel.contactId)
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -486,12 +489,12 @@ final class CRMStore {
     }
 
     func exportReminderToCalendar(_ reminder: Reminder) {
-        let phones = phonesByContactId[reminder.contactId] ?? []
+        let channels = channelsByContactId[reminder.contactId] ?? []
         do {
             guard let contact = try databaseManager.dbWriter.read({ db in
                 try Contact.fetchOne(db, key: reminder.contactId)
             }) else { return }
-            _ = try CalendarExportService.exportReminder(reminder, contact: contact, phones: phones, openInCalendar: true)
+            _ = try CalendarExportService.exportReminder(reminder, contact: contact, channels: channels, openInCalendar: true)
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -611,11 +614,8 @@ final class CRMStore {
                 }
 
                 // Fill empty fields from secondary into primary
-                primary.tgUsername = Normalization.nilIfBlank(primary.tgUsername) ?? secondary.tgUsername
                 primary.tgId = Normalization.nilIfBlank(primary.tgId) ?? secondary.tgId
                 primary.waJid = Normalization.nilIfBlank(primary.waJid) ?? secondary.waJid
-                primary.igHandle = Normalization.nilIfBlank(primary.igHandle) ?? secondary.igHandle
-                primary.fbUrl = Normalization.nilIfBlank(primary.fbUrl) ?? secondary.fbUrl
                 primary.ccClubId = Normalization.nilIfBlank(primary.ccClubId) ?? secondary.ccClubId
                 primary.countryCode = Normalization.nilIfBlank(primary.countryCode) ?? secondary.countryCode
                 primary.city = Normalization.nilIfBlank(primary.city) ?? secondary.city
@@ -634,9 +634,14 @@ final class CRMStore {
 
                 // Reassign child records from secondary to primary
                 try db.execute(
-                    sql: "UPDATE OR IGNORE contact_phones SET contact_id = ? WHERE contact_id = ?",
+                    sql: """
+                    INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
+                    SELECT ?,type_code,value,is_primary,sort_order,created_at
+                    FROM contact_channels WHERE contact_id = ?
+                    """,
                     arguments: [suggestion.contactIdA, suggestion.contactIdB]
                 )
+                try db.execute(sql:"DELETE FROM contact_channels WHERE contact_id = ?", arguments:[suggestion.contactIdB])
                 try db.execute(
                     sql: "UPDATE interactions SET contact_id = ? WHERE contact_id = ?",
                     arguments: [suggestion.contactIdA, suggestion.contactIdB]
@@ -854,6 +859,24 @@ final class CRMStore {
         }
     }
 
+    private func refreshInspectorChannels(for contactId: Int64) {
+        guard inspectorStore.selectedContactId == contactId else { return }
+        do {
+            let snapshot = try databaseManager.dbWriter.read { db in
+                let contact = try Contact.fetchOne(db, key: contactId)
+                let channels = try ContactChannel
+                    .filter(Column("contact_id") == contactId)
+                    .order(Column("sort_order").asc, Column("id").asc)
+                    .fetchAll(db)
+                return (contact, channels)
+            }
+            if let contact = snapshot.0 { inspectorStore.updateContact(contact) }
+            inspectorStore.updateChannels(snapshot.1)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
     func rebuildFullSearchIndex() {
         do {
             try databaseManager.rebuildFullSearchIndex()
@@ -876,7 +899,7 @@ final class InspectorStore {
     var selectedContactId: Int64?
     var hasUnsavedContactChanges = false
     private(set) var contact: Contact?
-    private(set) var phones: [ContactPhone] = []
+    private(set) var channels: [ContactChannel] = []
     private(set) var interactions: [Interaction] = []
     private(set) var reminders: [Reminder] = []
     private(set) var eventParticipants: [EventParticipant] = []
@@ -908,6 +931,10 @@ final class InspectorStore {
         self.contact = contact
     }
 
+    func updateChannels(_ channels: [ContactChannel]) {
+        self.channels = channels
+    }
+
     var isContactSelectionPending: Bool {
         pendingContactSelection != nil
     }
@@ -932,7 +959,7 @@ final class InspectorStore {
 
         guard let contactId else {
             contact = nil
-            phones = []
+            channels = []
             interactions = []
             reminders = []
             eventParticipants = []
@@ -943,7 +970,7 @@ final class InspectorStore {
         }
 
         contact = nil
-        phones = []
+        channels = []
         interactions = []
         reminders = []
         eventParticipants = []
@@ -955,8 +982,9 @@ final class InspectorStore {
             do {
                 let snapshot = try await databaseManager.dbWriter.read { db -> InspectorSnapshot in
                     let contact = try Contact.fetchOne(db, key: contactId)
-                    let phones = try ContactPhone
+                    let channels = try ContactChannel
                         .filter(Column("contact_id") == contactId)
+                        .order(Column("sort_order").asc, Column("id").asc)
                         .fetchAll(db)
                     let interactions = try Interaction
                         .filter(Column("contact_id") == contactId)
@@ -993,7 +1021,7 @@ final class InspectorStore {
 
                     return InspectorSnapshot(
                         contact: contact,
-                        phones: phones,
+                        channels: channels,
                         interactions: interactions,
                         reminders: reminders,
                         eventParticipants: eventParticipants,
@@ -1008,7 +1036,7 @@ final class InspectorStore {
                           self.generation == currentGeneration,
                           self.selectedContactId == contactId else { return }
                     self.contact = snapshot.contact
-                    self.phones = snapshot.phones
+                    self.channels = snapshot.channels
                     self.interactions = snapshot.interactions
                     self.reminders = snapshot.reminders
                     self.eventParticipants = snapshot.eventParticipants
@@ -1028,7 +1056,7 @@ final class InspectorStore {
 }
 
 private struct MainSnapshot {
-    let phonesByContactId: [Int64: [ContactPhone]]
+    let channelsByContactId: [Int64: [ContactChannel]]
     let events: [Event]
     let participantsByEventId: [Int64: [EventParticipant]]
     let reminders: [Reminder]
@@ -1041,7 +1069,7 @@ private struct MainSnapshot {
 
 private struct InspectorSnapshot {
     let contact: Contact?
-    let phones: [ContactPhone]
+    let channels: [ContactChannel]
     let interactions: [Interaction]
     let reminders: [Reminder]
     let eventParticipants: [EventParticipant]

@@ -1006,9 +1006,6 @@ struct ContactsTableView: View {
                 if let loc = formattedLocation(country: contact.countryCode, city: contact.city) {
                     Text(loc).font(.caption2).foregroundStyle(.secondary)
                 }
-                if let tg = contact.tgUsername {
-                    Text("@\(tg)").font(.caption2).foregroundStyle(.secondary)
-                }
             } else {
                 Text("Контакт удалён").font(.caption).foregroundStyle(.secondary)
             }

@@ -44,7 +44,7 @@ enum SQLResourceLoader {
 
 /// Manages SQLite storage, fresh schema bootstrap, version checks, FTS5 search synchronization, and core writes.
 final class DatabaseManager {
-    static let expectedSchemaVersion = "v10_enum_lookup_tables"
+    static let expectedSchemaVersion = "v11_contact_channels"
 
     private static let shortVersionRegex = try! NSRegularExpression(pattern: #"^(v\d+)(?:_|$)"#)
 
@@ -265,7 +265,7 @@ final class DatabaseManager {
             return
         }
 
-        let phones = try ContactPhone
+        let channels = try ContactChannel
             .filter(Column("contact_id") == contactId)
             .fetchAll(db)
 
@@ -274,13 +274,8 @@ final class DatabaseManager {
             SearchNormalizer.indexableText(from: contact.fullName)
         ]
         let optionalStrings: [String?] = [
-            contact.tgUsername,
             contact.tgId,
             contact.waJid,
-            contact.igHandle,
-            contact.fbUrl,
-            contact.tiktokHandle,
-            contact.linkedinHandle,
             contact.ccClubId,
             contact.ccUplineId,
             contact.countryCode,
@@ -293,9 +288,9 @@ final class DatabaseManager {
                 parts.append(nonBlank)
             }
         }
-        for phone in phones {
-            parts.append(phone.phoneE164)
-            parts.append(phone.phoneDigits)
+        for channel in channels {
+            parts.append(channel.value)
+            if channel.typeCode == "phone" { parts.append("+\(channel.value)") }
         }
 
         let content = parts.joined(separator: " ")
@@ -356,15 +351,9 @@ final class DatabaseManager {
             ) AS next_reminder_at,
             c.created_at,
             c.updated_at,
-            c.tg_username,
             c.full_name || ' ' ||
-                COALESCE(c.tg_username, '') || ' ' ||
                 COALESCE(c.tg_id, '') || ' ' ||
                 COALESCE(c.wa_jid, '') || ' ' ||
-                COALESCE(c.ig_handle, '') || ' ' ||
-                COALESCE(c.fb_url, '') || ' ' ||
-                COALESCE(c.tiktok_handle, '') || ' ' ||
-                COALESCE(c.linkedin_handle, '') || ' ' ||
                 COALESCE(c.cc_club_id, '') || ' ' ||
                 COALESCE(c.cc_upline_id, '') || ' ' ||
                 COALESCE(c.country_code, '') || ' ' ||
@@ -372,12 +361,9 @@ final class DatabaseManager {
                 COALESCE(c.dossier_summary, '') || ' ' ||
                 COALESCE(c.extra_json, '') || ' ' ||
                 COALESCE((
-                    SELECT group_concat(
-                        p.phone_e164 || ' ' || p.phone_digits || ' ' || COALESCE(p.label, ''),
-                        ' '
-                    )
-                    FROM contact_phones p
-                    WHERE p.contact_id = c.id
+                    SELECT group_concat(ch.value, ' ')
+                    FROM contact_channels ch
+                    WHERE ch.contact_id = c.id
                 ), '') || ' ' ||
                 COALESCE((
                     SELECT group_concat(i.content, ' ')
@@ -474,34 +460,31 @@ final class DatabaseManager {
         }
     }
 
-    /// Normalizes and attaches a phone number to a contact if not already present, then refreshes FTS5.
     @discardableResult
-    func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64, in db: Database) throws -> ContactPhone? {
-        guard let normalized = Normalization.normalizePhone(rawPhone) else {
-            return nil
-        }
-
-        if let existing = try ContactPhone
-            .filter(Column("phone_digits") == normalized.digits || Column("phone_e164") == normalized.e164)
+    func addChannel(_ input: NormalizedChannelInput, to contactId: Int64, in db: Database) throws -> ContactChannel {
+        if let existing = try ContactChannel
+            .filter(Column("contact_id") == contactId && Column("type_code") == input.typeCode && Column("value") == input.value)
             .fetchOne(db) {
             return existing
         }
-
-        var phone = ContactPhone(
+        let hasPrimary = try ContactChannel
+            .filter(Column("contact_id") == contactId && Column("is_primary") == true)
+            .fetchCount(db) > 0
+        var channel = ContactChannel(
             contactId: contactId,
-            phoneE164: normalized.e164,
-            phoneDigits: normalized.digits,
-            label: label
+            typeCode: input.typeCode,
+            value: input.value,
+            isPrimary: !hasPrimary
         )
-        try phone.insert(db)
+        try channel.insert(db)
         try reindexContact(contactId: contactId, in: db)
-        return phone
+        return channel
     }
 
     @discardableResult
-    func addPhone(_ rawPhone: String, label: String = "mobile", to contactId: Int64) throws -> ContactPhone? {
+    func addChannel(_ input: NormalizedChannelInput, to contactId: Int64) throws -> ContactChannel {
         try dbWriter.write { db in
-            try addPhone(rawPhone, label: label, to: contactId, in: db)
+            try addChannel(input, to: contactId, in: db)
         }
     }
 
