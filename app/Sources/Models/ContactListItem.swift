@@ -16,7 +16,6 @@ struct ContactListItem: Identifiable, Hashable, FetchableRecord, Sendable {
     var nextReminderAt: Int64?
     var createdAt: Int64
     var updatedAt: Int64
-    var tgUsername: String?
     var searchBlob: String
 
     func matches(searchText: String) -> Bool {
@@ -39,7 +38,6 @@ struct ContactListItem: Identifiable, Hashable, FetchableRecord, Sendable {
         nextReminderAt = row["next_reminder_at"]
         createdAt = row["created_at"]
         updatedAt = row["updated_at"]
-        tgUsername = row["tg_username"]
         let searchContent: String = row["search_content"]
         var catalogContent = ""
         if let countryCode,

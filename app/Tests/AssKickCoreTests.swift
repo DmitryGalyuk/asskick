@@ -46,12 +46,20 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertFalse(eventEndingTomorrow.isPast)
     }
 
-    // 1. Trigger normalization for @username and @ig_handle on insert and update
-    func testHandleNormalizationTriggers() throws {
+    func testContactChannelsArePersistedWithNormalizedStrategies() throws {
+        let channelTypes = try dbManager.dbWriter.read { db in try ContactChannelType.fetchAll(db) }
+        let registry = ContactChannelRegistry(channelTypes: channelTypes)
+        let telegramMeta = try XCTUnwrap(registry.meta(for: "telegram"))
+        let instagramMeta = try XCTUnwrap(registry.meta(for: "instagram"))
+        guard case .success(let telegram) = registry.strategy(for: "telegram")
+            .parseManualHandle("  @@Elena_SM ", meta: telegramMeta),
+              case .success(let instagram) = registry.strategy(for: "instagram")
+            .parseManualHandle("@Elena.Gram", meta: instagramMeta) else {
+            return XCTFail("Expected valid handles")
+        }
         let draft = ContactDraft(
             fullName: "Елена Смирнова",
-            tgUsername: "  @@Elena_SM ",
-            igHandle: "@Elena.Gram"
+            channels: [telegram, instagram]
         )
 
         let result = try dedupService.saveOrMerge(draft: draft)
@@ -59,71 +67,29 @@ final class AssKickCoreTests: XCTestCase {
             return XCTFail("Expected new contact to be created")
         }
 
-        XCTAssertEqual(created.tgUsername, "elena_sm")
-        XCTAssertEqual(created.igHandle, "elena.gram")
-
-        var updated = created
-        updated.tgUsername = "@NEW_Handle"
-        updated.igHandle = "   "
-        let reloaded = try dbManager.saveContact(updated)
-
-        XCTAssertEqual(reloaded.tgUsername, "new_handle")
-        XCTAssertNil(reloaded.igHandle)
+        let contactId = try XCTUnwrap(created.id)
+        let savedChannels = try dbManager.dbWriter.read { db in
+            try ContactChannel.filter(Column("contact_id") == contactId).fetchAll(db)
+        }
+        XCTAssertEqual(savedChannels.first(where: { $0.typeCode == "telegram" })?.value, "elena_sm")
+        XCTAssertEqual(savedChannels.first(where: { $0.typeCode == "instagram" })?.value, "elena.gram")
     }
 
-    func testSocialHandleNormalizerParsesSupportedProfilesAndRejectsShareLinks() throws {
-        XCTAssertEqual(
-            SocialHandleNormalizer.normalize("https://www.tiktok.com/@exicutive.chef/video/123?lang=en", for: .tiktok),
-            "exicutive.chef"
-        )
-        XCTAssertEqual(SocialHandleNormalizer.normalize("@Chef.Name", for: .tiktok), "Chef.Name")
-        XCTAssertNil(SocialHandleNormalizer.parseURL("https://vm.tiktok.com/abc123"))
-        XCTAssertNil(SocialHandleNormalizer.parseURL("https://vt.tiktok.com/abc123"))
-        XCTAssertNil(SocialHandleNormalizer.normalize("https://vm.tiktok.com/abc123", for: .tiktok))
-        XCTAssertNil(SocialHandleNormalizer.normalize("https://vt.tiktok.com/abc123", for: .tiktok))
-        XCTAssertEqual(SocialHandleNormalizer.parseURL("tiktok.com/@user")?.platform, .tiktok)
-
-        XCTAssertEqual(SocialHandleNormalizer.normalize("https://www.linkedin.com/in/ivan-petrov/", for: .linkedin), "ivan-petrov")
-        XCTAssertEqual(
-            SocialHandleNormalizer.normalize("https://pl.linkedin.com/in/ivan-petrov/details/experience/?lipi=x", for: .linkedin),
-            "ivan-petrov"
-        )
-        XCTAssertEqual(
-            SocialHandleNormalizer.normalize("https://www.linkedin.com/company/acme-inc/", for: .linkedin),
-            "company/acme-inc"
-        )
-        XCTAssertEqual(
-            SocialHandleNormalizer.profileURL(for: .linkedin, handle: "company/acme-inc")?.absoluteString,
-            "https://www.linkedin.com/company/acme-inc"
-        )
-
-        XCTAssertEqual(SocialHandleNormalizer.normalize("https://www.facebook.com/john.doe?mibextid=x", for: .facebook), "john.doe")
-        XCTAssertEqual(SocialHandleNormalizer.normalize("https://m.facebook.com/john.doe/about", for: .facebook), "john.doe")
-        XCTAssertEqual(
-            SocialHandleNormalizer.normalize("https://www.facebook.com/profile.php?id=1000123456789&ref=share", for: .facebook),
-            "profile.php?id=1000123456789"
-        )
-        XCTAssertEqual(SocialHandleNormalizer.normalize("fb.com/john.doe", for: .facebook), "john.doe")
-        XCTAssertNil(SocialHandleNormalizer.normalize("https://www.facebook.com/share/abc", for: .facebook))
-        XCTAssertEqual(SocialHandleNormalizer.displayHandle(for: .facebook, handle: "profile.php?id=12345"), "id:12345")
-        XCTAssertEqual(
-            SocialHandleNormalizer.profileURL(for: .facebook, handle: "http://m.facebook.com/john.doe")?.absoluteString,
-            "http://m.facebook.com/john.doe"
-        )
-
-        XCTAssertEqual(SocialHandleNormalizer.normalize("https://t.me/SomeUser?start=1", for: .telegram), "someuser")
-        XCTAssertEqual(SocialHandleNormalizer.normalize("@SomeUser", for: .telegram), "someuser")
-        XCTAssertEqual(SocialHandleNormalizer.normalize("https://www.instagram.com/nastassia_iia/?igsh=x", for: .instagram), "nastassia_iia")
-        XCTAssertEqual(SocialHandleNormalizer.normalize("@nastassia_iia", for: .instagram), "nastassia_iia")
-        XCTAssertNil(SocialHandleNormalizer.normalize("https://instagram.com/reel/abc", for: .instagram))
-        XCTAssertNil(SocialHandleNormalizer.normalize("https://instagram.com/p/abc", for: .instagram))
-        XCTAssertNil(SocialHandleNormalizer.normalize("https://example.com/user", for: .tiktok))
-        XCTAssertNil(SocialHandleNormalizer.normalize("  ", for: .facebook))
+    func testChannelRegistryRoutesURLsAndKeepsDottedHandlesAmbiguous() throws {
+        let channelTypes = try dbManager.dbWriter.read { db in try ContactChannelType.fetchAll(db) }
+        let registry = ContactChannelRegistry(channelTypes: channelTypes)
+        XCTAssertEqual(registry.evaluate("https://www.instagram.com/Anna.Gram/"),
+                       .channel(.init(typeCode: "instagram", value: "anna.gram")))
+        XCTAssertEqual(registry.evaluate("ivan.petrov"), .ambiguous(["telegram","instagram","threads","youtube","tiktok","linkedin","facebook","link"]))
+        XCTAssertEqual(registry.evaluate("@ivan.petrov"), .ambiguous(["telegram","instagram","threads","youtube","tiktok","linkedin","facebook"]))
+        XCTAssertEqual(registry.evaluate("https://www.linkedin.com/company/acme/"),
+                       .channel(.init(typeCode: "link", value: "https://www.linkedin.com/company/acme")))
+        XCTAssertEqual(registry.evaluate("https://vm.tiktok.com/abc"), .error("Короткие ссылки TikTok не поддерживаются"))
     }
 
     @MainActor
-    func testSocialHandleMutationDefersListRefreshAndUpdatesInspector() async throws {
-        let contact = try makeStoreContact("Social Contact")
+    func testChannelMutationDefersListRefreshAndUpdatesInspector() async throws {
+        let contact = try makeStoreContact("Channel Contact")
         let contactId = try XCTUnwrap(contact.id)
         let store = CRMStore(databaseManager: dbManager)
         store.selectContact(contactId)
@@ -133,14 +99,15 @@ final class AssKickCoreTests: XCTestCase {
         let contactsBefore = store.allContacts
         let revisionBefore = store.contactListRevision
 
-        XCTAssertTrue(store.setSocialHandle("https://www.tiktok.com/@clean.handle", for: .tiktok, to: contactId))
-        XCTAssertEqual(store.inspectorStore.contact?.tiktokHandle, "clean.handle")
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "tiktok", value: "clean.handle"), to: contactId))
+        XCTAssertEqual(store.inspectorStore.channels.first(where: { $0.typeCode == "tiktok" })?.value, "clean.handle")
         XCTAssertEqual(store.allContacts, contactsBefore)
         XCTAssertEqual(store.contactListRevision, revisionBefore)
         XCTAssertTrue(store.hasPendingListRefresh)
 
-        XCTAssertTrue(store.setSocialHandle(nil, for: .tiktok, to: contactId))
-        XCTAssertNil(store.inspectorStore.contact?.tiktokHandle)
+        let channel = try XCTUnwrap(store.inspectorStore.channels.first(where: { $0.typeCode == "tiktok" }))
+        store.deleteChannel(channel)
+        XCTAssertFalse(store.inspectorStore.channels.contains(where: { $0.typeCode == "tiktok" }))
         XCTAssertEqual(store.contactListRevision, revisionBefore)
         XCTAssertTrue(store.hasPendingListRefresh)
     }
@@ -160,7 +127,7 @@ final class AssKickCoreTests: XCTestCase {
         let incomingDraft = ContactDraft(
             fullName: "Дима",
             phone: "500-111-222",
-            tgUsername: "@dima_p",
+            channels: [NormalizedChannelInput(typeCode: "telegram", value: "dima_p")],
             dossierSummary: "Познакомились на конференции"
         )
 
@@ -179,7 +146,10 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(confidence, 95)
         XCTAssertEqual(merged.fullName, "Дмитрий Петров")
         XCTAssertEqual(merged.city, "Варшава")
-        XCTAssertEqual(merged.tgUsername, "dima_p")
+        let mergedChannels = try dbManager.dbWriter.read { db in
+            try ContactChannel.filter(Column("contact_id") == existing.id!).fetchAll(db)
+        }
+        XCTAssertTrue(mergedChannels.contains(where: { $0.typeCode == "telegram" && $0.value == "dima_p" }))
         XCTAssertEqual(merged.dossierSummary, "Познакомились на конференции")
 
         let contactCount = try dbManager.dbWriter.read { db in
@@ -379,7 +349,7 @@ final class AssKickCoreTests: XCTestCase {
         contact.stage = .warming
         contact.dossierSummary = "Updated dossier"
         store.updateContact(contact)
-        store.addPhone("+1 415 555 0136", to: contactId)
+        store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "14155550136"), to: contactId)
         store.addReminder(
             contactId: contactId,
             title: "Follow up",
@@ -393,7 +363,7 @@ final class AssKickCoreTests: XCTestCase {
         for _ in 0..<100 {
             if store.inspectorStore.contact?.relationshipLevel == .goodContact,
                store.inspectorStore.contact?.stage == .warming,
-               store.inspectorStore.phones.count == 1,
+               store.inspectorStore.channels.filter({ $0.typeCode == "phone" }).count == 1,
                store.inspectorStore.reminders.count == 1 {
                 break
             }
@@ -402,13 +372,13 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(store.inspectorStore.contact?.relationshipLevel, .goodContact)
         XCTAssertEqual(store.inspectorStore.contact?.stage, .warming)
         XCTAssertEqual(store.inspectorStore.contact?.dossierSummary, "Updated dossier")
-        XCTAssertEqual(store.inspectorStore.phones.count, 1)
+        XCTAssertEqual(store.inspectorStore.channels.filter({ $0.typeCode == "phone" }).count, 1)
         XCTAssertEqual(store.inspectorStore.reminders.count, 1)
 
         let (savedContact, phoneCount, reminderCount) = try await dbManager.dbWriter.read { db in
             (
                 try Contact.fetchOne(db, key: contactId),
-                try ContactPhone.fetchCount(db),
+                try ContactChannel.filter(Column("type_code") == "phone").fetchCount(db),
                 try Reminder.fetchCount(db)
             )
         }
@@ -418,16 +388,16 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(phoneCount, 1)
         XCTAssertEqual(reminderCount, 1)
 
-        let phone = try XCTUnwrap(store.inspectorStore.phones.first)
-        store.deletePhone(phone)
+        let phone = try XCTUnwrap(store.inspectorStore.channels.first(where: { $0.typeCode == "phone" }))
+        store.deleteChannel(phone)
         XCTAssertEqual(store.allContacts, contactsBefore)
         XCTAssertEqual(store.contactListRevision, revisionBefore)
         XCTAssertTrue(store.hasPendingListRefresh)
-        for _ in 0..<100 where !store.inspectorStore.phones.isEmpty ||
+        for _ in 0..<100 where store.inspectorStore.channels.contains(where: { $0.typeCode == "phone" }) ||
                 store.inspectorStore.reminders.count != 1 {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        XCTAssertTrue(store.inspectorStore.phones.isEmpty)
+        XCTAssertFalse(store.inspectorStore.channels.contains(where: { $0.typeCode == "phone" }))
 
         let reminder = try XCTUnwrap(store.inspectorStore.reminders.first)
         store.toggleReminderDone(reminder)
@@ -503,7 +473,7 @@ final class AssKickCoreTests: XCTestCase {
         var updatedContact = try XCTUnwrap(try dbManager.dbWriter.read { db in
             try Contact.fetchOne(db, key: firstContactId)
         })
-        updatedContact.igHandle = "updated_handle"
+        updatedContact.dossierSummary = "updated dossier"
         XCTAssertTrue(store.completePendingContactSelection(saveChanges: true, contact: updatedContact))
 
         XCTAssertEqual(store.selectedContactId, secondContactId)
@@ -512,7 +482,7 @@ final class AssKickCoreTests: XCTestCase {
         let savedContact = try dbManager.dbWriter.read { db in
             try Contact.fetchOne(db, key: firstContactId)
         }
-        XCTAssertEqual(savedContact?.igHandle, "updated_handle")
+        XCTAssertEqual(savedContact?.dossierSummary, "updated dossier")
     }
 
     @MainActor
@@ -533,7 +503,7 @@ final class AssKickCoreTests: XCTestCase {
         let savedContact = try dbManager.dbWriter.read { db in
             try Contact.fetchOne(db, key: contactId)
         }
-        XCTAssertNil(savedContact?.igHandle)
+        XCTAssertNil(savedContact?.dossierSummary)
     }
 
     func testPendingListRefreshFlushesOnlyOnQueryOrExplicitRefresh() throws {
@@ -632,12 +602,11 @@ final class AssKickCoreTests: XCTestCase {
         let contact = Contact(
             id: 42,
             fullName: "Анна Ковалёва",
-            tgUsername: "anna_k",
             countryCode: "PL",
             city: "Варшава",
             dossierSummary: "Интересует детокс; важный контакт"
         )
-        let phone = ContactPhone(contactId: 42, phoneE164: "+48501234567", phoneDigits: "48501234567")
+        let phone = ContactChannel(contactId: 42, typeCode: "phone", value: "48501234567", isPrimary: true)
         let reminder = Reminder(id: 77, contactId: 42, dueAt: 1_797_350_400, title: "Позвонить по заказу")
 
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -647,7 +616,7 @@ final class AssKickCoreTests: XCTestCase {
         let fileURL = try CalendarExportService.exportReminder(
             reminder,
             contact: contact,
-            phones: [phone],
+            channels: [phone],
             directory: tempDir,
             openInCalendar: false
         )
@@ -660,7 +629,7 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertTrue(ics.contains("TRIGGER:-PT15M"))
         XCTAssertTrue(ics.contains("BEGIN:VALARM"))
         XCTAssertTrue(ics.contains("+48501234567"))
-        XCTAssertTrue(ics.contains("@anna_k"))
+        XCTAssertTrue(ics.contains("Способ связи: phone — +48501234567"))
     }
 
     // 7. Demo data loading creates contacts, events, reminders, and interactions
@@ -837,7 +806,10 @@ final class AssKickCoreTests: XCTestCase {
             return XCTFail("Failed to create contact")
         }
 
-        try dbManager.addPhone("+48 500 111 222", to: contactId)
+        try dbManager.addChannel(
+            NormalizedChannelInput(typeCode: "phone", value: "48500111222"),
+            to: contactId
+        )
         try dbManager.recordInteraction(Interaction(
             contactId: contactId,
             source: "manual",
@@ -1141,9 +1113,9 @@ final class AssKickCoreTests: XCTestCase {
         let preserved = try dbManager.saveContact(Contact(fullName: "Preserve Belarus", countryCode: "BY"))
         let store = CRMStore(databaseManager: dbManager)
 
-        store.addPhone("+48 500 123 456", to: try XCTUnwrap(poland.id))
-        store.addPhone("+77 701 123 4567", to: try XCTUnwrap(kazakhstan.id))
-        store.addPhone("+48 500 123 456", to: try XCTUnwrap(preserved.id))
+        store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "48500123456"), to: try XCTUnwrap(poland.id))
+        store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "77011234567"), to: try XCTUnwrap(kazakhstan.id))
+        store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "48500123456"), to: try XCTUnwrap(preserved.id))
 
         let saved = try dbManager.dbWriter.read { db in
             try Contact.fetchAll(db)
@@ -1171,7 +1143,8 @@ final class AssKickCoreTests: XCTestCase {
                 "interaction_sources",
                 "interaction_types",
                 "contacts",
-                "contact_phones",
+                "contact_channels",
+                "contact_channel_types",
                 "merge_suggestions",
                 "interactions",
                 "events",

@@ -10,7 +10,7 @@ enum CalendarExportService {
     static func makeICSContent(
         reminder: Reminder,
         contact: Contact,
-        phones: [ContactPhone] = [],
+        channels: [ContactChannel] = [],
         timeZone: TimeZone = .current,
         now: Date = Date()
     ) -> String {
@@ -22,14 +22,13 @@ enum CalendarExportService {
 
         var descriptionLines: [String] = []
         descriptionLines.append("Контакт: \(contact.fullName)")
-        if let firstPhone = phones.first {
-            descriptionLines.append("Телефон: \(firstPhone.phoneE164)")
-        }
-        if let tg = Normalization.nilIfBlank(contact.tgUsername) {
-            descriptionLines.append("Telegram: @\(tg)")
-        }
-        if let ig = Normalization.nilIfBlank(contact.igHandle) {
-            descriptionLines.append("Instagram: @\(ig)")
+        if let defaultChannel = channels.sorted(by: {
+            if $0.isPrimary != $1.isPrimary { return $0.isPrimary }
+            if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
+            return ($0.id ?? 0) < ($1.id ?? 0)
+        }).first {
+            let value = defaultChannel.typeCode == "phone" ? "+\(defaultChannel.value)" : defaultChannel.value
+            descriptionLines.append("Способ связи: \(defaultChannel.typeCode) — \(value)")
         }
         if let city = Normalization.nilIfBlank(contact.city) {
             let location = [contact.countryCode, city].compactMap { Normalization.nilIfBlank($0) }.joined(separator: ", ")
@@ -86,13 +85,13 @@ enum CalendarExportService {
     static func exportReminder(
         _ reminder: Reminder,
         contact: Contact,
-        phones: [ContactPhone] = [],
+        channels: [ContactChannel] = [],
         directory: URL = URL(fileURLWithPath: "/tmp", isDirectory: true),
         openInCalendar: Bool = true
     ) throws -> URL {
         let idPart = reminder.id.map(String.init) ?? UUID().uuidString
         let fileURL = directory.appendingPathComponent("asskick_reminder_\(idPart).ics")
-        let content = makeICSContent(reminder: reminder, contact: contact, phones: phones)
+        let content = makeICSContent(reminder: reminder, contact: contact, channels: channels)
         try content.write(to: fileURL, atomically: true, encoding: .utf8)
 
         if openInCalendar {

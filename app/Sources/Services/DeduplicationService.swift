@@ -4,14 +4,9 @@ import GRDB
 /// Input draft used for duplicate checking and creating/merging contacts.
 struct ContactDraft {
     var fullName: String
-    var phones: [String]
-    var tgUsername: String?
+    var channels: [NormalizedChannelInput]
     var tgId: String?
     var waJid: String?
-    var igHandle: String?
-    var fbUrl: String?
-    var tiktokHandle: String?
-    var linkedinHandle: String?
     var ccClubId: String?
     var countryCode: String?
     var city: String?
@@ -29,13 +24,9 @@ struct ContactDraft {
         fullName: String,
         phone: String? = nil,
         phones: [String] = [],
-        tgUsername: String? = nil,
+        channels: [NormalizedChannelInput] = [],
         tgId: String? = nil,
         waJid: String? = nil,
-        igHandle: String? = nil,
-        fbUrl: String? = nil,
-        tiktokHandle: String? = nil,
-        linkedinHandle: String? = nil,
         ccClubId: String? = nil,
         countryCode: String? = nil,
         city: String? = nil,
@@ -50,18 +41,18 @@ struct ContactDraft {
         referredByContactId: Int64? = nil
     ) {
         self.fullName = fullName
-        var combinedPhones = phones
+        var channelInputs = channels
+        channelInputs.append(contentsOf: phones.compactMap { raw in
+            Normalization.normalizePhone(raw).map { NormalizedChannelInput(typeCode: "phone", value: $0.digits) }
+        })
         if let phone, !phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            combinedPhones.insert(phone, at: 0)
+            if let normalized = Normalization.normalizePhone(phone) {
+                channelInputs.insert(NormalizedChannelInput(typeCode: "phone", value: normalized.digits), at: 0)
+            }
         }
-        self.phones = combinedPhones
-        self.tgUsername = tgUsername
+        self.channels = channelInputs
         self.tgId = tgId
         self.waJid = waJid
-        self.igHandle = igHandle
-        self.fbUrl = fbUrl
-        self.tiktokHandle = tiktokHandle
-        self.linkedinHandle = linkedinHandle
         self.ccClubId = ccClubId
         self.countryCode = countryCode
         self.city = city
@@ -122,32 +113,28 @@ final class DeduplicationService {
         let rawQuery = try SQLResourceLoader.loadSQL(named: "find_matches")
         let matchSQL = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let normalizedPhones = input.phones.compactMap { Normalization.normalizePhone($0)?.digits }
-        let phoneParams: [String?] = normalizedPhones.isEmpty ? [nil] : normalizedPhones
-
         let ftsNameQuery = Normalization.buildFTSPrefixQuery(from: input.fullName)
         let ccClubId = Normalization.nilIfBlank(input.ccClubId)
         let tgId = Normalization.nilIfBlank(input.tgId)
         let waJid = Normalization.nilIfBlank(input.waJid)
-        let tgUsername = Normalization.normalizeHandle(input.tgUsername)
-        let igHandle = Normalization.normalizeHandle(input.igHandle)
 
         // Skip querying if every identifying input is empty.
-        if ccClubId == nil, tgId == nil, waJid == nil, normalizedPhones.isEmpty,
-           tgUsername == nil, igHandle == nil, ftsNameQuery == nil {
+        if ccClubId == nil, tgId == nil, waJid == nil, input.channels.isEmpty,
+           ftsNameQuery == nil {
             return []
         }
 
         var mergedByContactId: [Int64: DuplicateCandidate] = [:]
 
-        for phoneDigits in phoneParams {
+        let channelQueries: [NormalizedChannelInput?] = input.channels.isEmpty ? [nil] : input.channels.map(Optional.some)
+        for channel in channelQueries {
             let arguments: StatementArguments = [
                 "cc_club_id": ccClubId,
                 "tg_id": tgId,
                 "wa_jid": waJid,
-                "phone_digits": phoneDigits,
-                "tg_username": tgUsername,
-                "ig_handle": igHandle,
+                "phone_digits": channel?.typeCode == "phone" ? channel?.value : nil,
+                "channel_type": channel?.typeCode,
+                "channel_value": channel?.value,
                 "fts_name_query": ftsNameQuery
             ]
 
@@ -216,13 +203,8 @@ final class DeduplicationService {
         let now = Int64(Date().timeIntervalSince1970)
         let newContact = Contact(
             fullName: draft.fullName.trimmingCharacters(in: .whitespacesAndNewlines),
-            tgUsername: SocialHandleNormalizer.normalize(draft.tgUsername ?? "", for: .telegram),
             tgId: Normalization.nilIfBlank(draft.tgId),
             waJid: Normalization.nilIfBlank(draft.waJid),
-            igHandle: SocialHandleNormalizer.normalize(draft.igHandle ?? "", for: .instagram),
-            fbUrl: SocialHandleNormalizer.normalize(draft.fbUrl ?? "", for: .facebook),
-            tiktokHandle: SocialHandleNormalizer.normalize(draft.tiktokHandle ?? "", for: .tiktok),
-            linkedinHandle: SocialHandleNormalizer.normalize(draft.linkedinHandle ?? "", for: .linkedin),
             ccClubId: Normalization.nilIfBlank(draft.ccClubId),
             birthDay: draft.birthDay,
             birthMonth: draft.birthMonth,
@@ -244,10 +226,9 @@ final class DeduplicationService {
             throw DatabaseError.invalidContactID
         }
 
-        for rawPhone in draft.phones {
-            try databaseManager.addPhone(rawPhone, to: contactId, in: db)
+        for channel in draft.channels {
+            _ = try databaseManager.addChannel(channel, to: contactId, in: db)
         }
-
         return try Contact.fetchOne(db, key: contactId) ?? saved
     }
 
@@ -261,28 +242,8 @@ final class DeduplicationService {
             return Normalization.nilIfBlank(incoming)
         }
 
-        updated.tgUsername = fillIfEmpty(
-            updated.tgUsername,
-            with: SocialHandleNormalizer.normalize(draft.tgUsername ?? "", for: .telegram)
-        )
         updated.tgId = fillIfEmpty(updated.tgId, with: draft.tgId)
         updated.waJid = fillIfEmpty(updated.waJid, with: draft.waJid)
-        updated.igHandle = fillIfEmpty(
-            updated.igHandle,
-            with: SocialHandleNormalizer.normalize(draft.igHandle ?? "", for: .instagram)
-        )
-        updated.fbUrl = fillIfEmpty(
-            updated.fbUrl,
-            with: SocialHandleNormalizer.normalize(draft.fbUrl ?? "", for: .facebook)
-        )
-        updated.tiktokHandle = fillIfEmpty(
-            updated.tiktokHandle,
-            with: SocialHandleNormalizer.normalize(draft.tiktokHandle ?? "", for: .tiktok)
-        )
-        updated.linkedinHandle = fillIfEmpty(
-            updated.linkedinHandle,
-            with: SocialHandleNormalizer.normalize(draft.linkedinHandle ?? "", for: .linkedin)
-        )
         updated.ccClubId = fillIfEmpty(updated.ccClubId, with: draft.ccClubId)
         updated.countryCode = fillIfEmpty(updated.countryCode, with: draft.countryCode?.uppercased())
         updated.city = fillIfEmpty(updated.city, with: draft.city)
@@ -317,10 +278,9 @@ final class DeduplicationService {
             throw DatabaseError.invalidContactID
         }
 
-        for rawPhone in draft.phones {
-            try databaseManager.addPhone(rawPhone, to: contactId, in: db)
+        for channel in draft.channels {
+            _ = try databaseManager.addChannel(channel, to: contactId, in: db)
         }
-
         return try Contact.fetchOne(db, key: contactId) ?? saved
     }
 

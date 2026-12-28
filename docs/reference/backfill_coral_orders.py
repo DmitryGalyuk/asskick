@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# ARCHIVED REFERENCE: unmaintained; authentication/API logic is implemented in Swift.
+# Frozen for historical reference only. No credentials are stored in this file.
 """Backfill Coral Club order history (last N months) into AssKick SQLite DB."""
 
 from __future__ import annotations

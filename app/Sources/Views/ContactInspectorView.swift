@@ -37,11 +37,6 @@ private struct ContactDetailEditor: View {
     let contactId: Int64
 
     @State private var fullName: String
-    @State private var tgUsername: String
-    @State private var igHandle: String
-    @State private var tiktokHandle: String
-    @State private var linkedinHandle: String
-    @State private var fbUrl: String
     @State private var ccClubId: String
     @State private var countryCode: String
     @State private var city: String
@@ -56,8 +51,6 @@ private struct ContactDetailEditor: View {
     @State private var referredByContactId: Int64?
     @State private var dossierSummary: String
 
-    @State private var newPhoneText: String = ""
-
     @State private var newReminderTitle: String = ""
     @State private var newReminderDueAt: Date = Date().addingTimeInterval(3600)
 
@@ -69,14 +62,18 @@ private struct ContactDetailEditor: View {
     @State private var referrerSearchText: String = ""
     @State private var isReferrerSearchPresented: Bool = false
     @State private var isDetailsExpanded: Bool = true
-    @State private var isSocialLinkPopoverPresented = false
-    @State private var socialLinkInput = ""
+    @State private var isChannelPopoverPresented = false
+    @State private var channelInput = ""
+    @State private var channelError: String?
+    @State private var editingChannelID: Int64?
+    @State private var editingChannelTypeCode: String?
 
     @State private var didCopyFullName = false
     @State private var copyFeedbackTask: Task<Void, Never>?
     @State private var copyKeyMonitor: Any?
 
     @FocusState private var isFullNameFocused: Bool
+    @FocusState private var isChannelInputFocused: Bool
 
     init(store: CRMStore, inspectorStore: InspectorStore, contact: Contact, contactId: Int64) {
         self.store = store
@@ -85,11 +82,6 @@ private struct ContactDetailEditor: View {
         self.contactId = contactId
 
         _fullName = State(initialValue: contact.fullName)
-        _tgUsername = State(initialValue: contact.tgUsername ?? "")
-        _igHandle = State(initialValue: contact.igHandle ?? "")
-        _tiktokHandle = State(initialValue: contact.tiktokHandle ?? "")
-        _linkedinHandle = State(initialValue: contact.linkedinHandle ?? "")
-        _fbUrl = State(initialValue: contact.fbUrl ?? "")
         _ccClubId = State(initialValue: contact.ccClubId ?? "")
         _countryCode = State(initialValue: contact.countryCode ?? "")
         _city = State(initialValue: contact.city ?? "")
@@ -164,11 +156,12 @@ private struct ContactDetailEditor: View {
     // MARK: - Header Section
 
  private var headerSection: some View {
-        let phones = inspectorStore.phones
-        let firstPhone = phones.first
-        let phoneDigits = firstPhone.flatMap { digitsOnly($0.phoneDigits) }
-        let normalizedTG = SocialHandleNormalizer.normalize(tgUsername, for: .telegram)
-        let waDigits = phoneDigits ?? contact.waJid.flatMap { digitsOnly($0) }
+        let channels = inspectorStore.channels
+        let channelTypes = store.channelRegistry
+        let existingTypeCodes = Set(channels.map(\.typeCode))
+        let derivedChannels = channels
+            .filter { $0.typeCode == "phone" }
+            .flatMap { channelTypes.strategy(for: "phone").derivedChips(from: $0, existingTypeCodes: existingTypeCodes) }
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -209,64 +202,13 @@ private struct ContactDetailEditor: View {
                             summaryChip(location, systemImage: "mappin.and.ellipse")
                         }
 
-                        ForEach(SocialPlatform.allCases) { platform in
-                            if let rawHandle = contact.socialHandle(for: platform),
-                               let handle = SocialHandleNormalizer.normalize(rawHandle, for: platform),
-                               let url = SocialHandleNormalizer.profileURL(for: platform, handle: rawHandle) {
-                                SocialContactChip(
-                                    platform: platform,
-                                    handle: handle,
-                                    url: url,
-                                    onDelete: { store.setSocialHandle(nil, for: platform, to: contactId) }
-                                )
-                            } else if platform == .telegram, normalizedTG == nil, let phoneDigits,
-                                       let url = URL(string: "https://t.me/+\(phoneDigits)") {
-                                ContactChipButton(
-                                    title: "Telegram",
-                                    systemImage: "paperplane",
-                                    helpText: "Открыть Telegram по номеру: https://t.me/+\(phoneDigits)",
-                                    copyValue: "https://t.me/+\(phoneDigits)",
-                                    url: url
-                                )
-                            }
-                        }
-
-                        if let waDigits,
-                           let url = URL(string: "https://wa.me/\(waDigits)") {
-                            ContactChipButton(
-                                title: "WhatsApp",
-                                systemImage: "message",
-                                helpText: "Открыть WhatsApp: https://wa.me/\(waDigits)",
-                                copyValue: "https://wa.me/\(waDigits)",
-                                url: url
-                            )
-                        }
-
-                        if let phoneDigits,
-                           let url = URL(string: "viber://chat/?number=%2B\(phoneDigits)") {
-                            ContactChipButton(
-                                title: "Viber",
-                                systemImage: "message",
-                                helpText: "Открыть Viber: viber://chat/?number=%2B\(phoneDigits)",
-                                copyValue: "viber://chat/?number=%2B\(phoneDigits)",
-                                url: url
-                            )
-                        }
-
-                        if let firstPhone, let phoneDigits,
-                           let url = URL(string: "tel:+\(phoneDigits)") {
-                            ContactChipButton(
-                                title: firstPhone.phoneE164,
-                                systemImage: "phone",
-                                helpText: "Позвонить: \(firstPhone.phoneE164)",
-                                copyValue: firstPhone.phoneE164,
-                                url: url
-                            )
-                        }
+                        ForEach(channels) { channel in channelChip(channel) }
+                        ForEach(derivedChannels) { channel in derivedChannelChip(channel) }
 
                         Button {
-                            socialLinkInput = ""
-                            isSocialLinkPopoverPresented = true
+                            channelInput = ""
+                            channelError = nil
+                            isChannelPopoverPresented = true
                         } label: {
                             Image(systemName: "plus")
                                 .font(.caption2.weight(.semibold))
@@ -274,9 +216,9 @@ private struct ContactDetailEditor: View {
                                 .background(Color.accentColor.opacity(0.12), in: Circle())
                         }
                         .buttonStyle(.plain)
-                        .help("Добавить соцсеть по ссылке")
-                        .popover(isPresented: $isSocialLinkPopoverPresented, arrowEdge: .bottom) {
-                            socialLinkPopover
+                        .help("Добавить способ связи")
+                        .popover(isPresented: $isChannelPopoverPresented, arrowEdge: .bottom) {
+                            channelPopover
                         }
                     }
                 }
@@ -295,66 +237,191 @@ private struct ContactDetailEditor: View {
         .padding(.bottom, 8)
     }
 
-    private func digitsOnly(_ value: String) -> String? {
-        let digits = value.unicodeScalars
-            .filter { CharacterSet.decimalDigits.contains($0) }
-            .map(String.init)
-            .joined()
-        return digits.isEmpty ? nil : digits
-    }
-
-    private var socialLinkPreview: (platform: SocialPlatform, handle: String)? {
-        SocialHandleNormalizer.parseURL(socialLinkInput)
-    }
-
-    private var socialLinkPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Вставьте ссылку на профиль", text: $socialLinkInput)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 310)
-                .onSubmit(saveSocialLink)
-
-            if let preview = socialLinkPreview {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(preview.platform.title): \(SocialHandleNormalizer.displayHandle(for: preview.platform, handle: preview.handle))")
-                        .font(.caption)
-                    if let current = contact.socialHandle(for: preview.platform),
-                       SocialHandleNormalizer.normalize(current, for: preview.platform) != preview.handle {
-                        Text("Заменит текущий: \(SocialHandleNormalizer.displayHandle(for: preview.platform, handle: current))")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
+    @ViewBuilder
+    private func channelChip(_ channel: ContactChannel) -> some View {
+        if let meta = store.channelRegistry.meta(for: channel.typeCode) {
+            let strategy = store.channelRegistry.strategy(for: channel.typeCode)
+            if let url = strategy.openURL(for: channel, meta: meta) {
+                Button {
+                    NSWorkspace.shared.open(url)
+                } label: {
+                    channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta))
+                }
+                .buttonStyle(.plain)
+                .help(url.absoluteString)
+                .contextMenu {
+                    ForEach(strategy.commands(for: channel, meta: meta)) { command in
+                        Button(role: command.isDestructive ? .destructive : nil) {
+                            perform(command.id, for: channel, strategy: strategy, meta: meta)
+                        } label: {
+                            Label(command.title, systemImage: command.symbolName)
+                        }
                     }
                 }
-            } else if !socialLinkInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(SocialHandleNormalizer.isUnsupportedTikTokShareURL(socialLinkInput)
-                     ? "Вставь ссылку на профиль (tiktok.com/@имя), а не короткую share-ссылку"
-                     : "Не удалось распознать ссылку на профиль социальной сети.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("TikTok, LinkedIn, Facebook, Instagram или Telegram")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
+        }
+    }
 
-            HStack {
-                Spacer()
-                Button("Сохранить", action: saveSocialLink)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(socialLinkPreview == nil)
-                    .keyboardShortcut(.defaultAction)
+    @ViewBuilder
+    private func derivedChannelChip(_ derived: DerivedChannelChip) -> some View {
+        if let meta = store.channelRegistry.meta(for: derived.typeCode) {
+            let channel = ContactChannel(contactId: contactId, typeCode: derived.typeCode, value: derived.value)
+            let strategy = store.channelRegistry.strategy(for: derived.typeCode)
+            if let url = strategy.openURL(for: channel, meta: meta) {
+                Button {
+                    NSWorkspace.shared.open(url)
+                } label: {
+                    channelLabel(icon: meta.icon, title: derived.title)
+                }
+                .buttonStyle(.plain)
+                .help(url.absoluteString)
+                .contextMenu {
+                    Button("Открыть") { NSWorkspace.shared.open(url) }
+                    Button("Копировать ссылку") { copyToPasteboard(url.absoluteString) }
+                }
+            }
+        }
+    }
+
+    private func channelLabel(icon: String, title: String) -> some View {
+        HStack(spacing: 4) {
+            if icon.hasPrefix("monogram:") {
+                Text(String(icon.dropFirst("monogram:".count)))
+                    .font(.system(size: 9, weight: .bold))
+                    .frame(width: 16, height: 16)
+                    .background(Color.accentColor.opacity(0.14), in: Circle())
+            } else {
+                Image(systemName: icon.isEmpty ? "link" : icon)
+                    .font(.caption2)
+            }
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Color.accentColor.opacity(0.12), in: Capsule())
+    }
+
+    private var channelDetection: ChannelRegistryDetection {
+        if let editingChannelTypeCode, let meta = store.channelRegistry.meta(for: editingChannelTypeCode) {
+            switch store.channelRegistry.strategy(for: editingChannelTypeCode)
+                .parseAndNormalize(channelInput, meta: meta) {
+            case .success(let input): return .channel(input)
+            case .failure(let error): return .error(error.localizedDescription)
+            }
+        }
+        return store.channelRegistry.evaluate(channelInput)
+    }
+
+    private var channelPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Телефон, почта, соцсеть или ссылка…", text: $channelInput)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 330)
+                .focused($isChannelInputFocused)
+                .onAppear { isChannelInputFocused = true }
+                .onSubmit(saveDetectedChannel)
+            switch channelDetection {
+            case .channel(let input):
+                Text("\(store.channelRegistry.meta(for: input.typeCode)?.title ?? input.typeCode): \(input.value)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let channelError {
+                    Text(channelError).font(.caption).foregroundStyle(.red)
+                }
+                HStack {
+                    Spacer()
+                    Button("Сохранить", action: saveDetectedChannel)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            case .ambiguous(let codes):
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 92))], alignment: .leading, spacing: 6) {
+                    ForEach(codes, id: \.self) { code in
+                        Button(store.channelRegistry.meta(for: code)?.title ?? code) {
+                            saveManualChannel(typeCode: code)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            case .error(let message):
+                if !channelInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(channelError ?? message).font(.caption).foregroundStyle(.red)
+                }
             }
         }
         .padding(12)
     }
 
-    private func saveSocialLink() {
-        guard let preview = socialLinkPreview,
-              store.setSocialHandle(preview.handle, for: preview.platform, to: contactId) else {
-            return
+    private func saveDetectedChannel() {
+        guard case .channel(let input) = channelDetection else { return }
+        let saved = editingChannelID.map {
+            store.updateChannel(id: $0, input: input, contactId: contactId)
+        } ?? store.addChannel(input, to: contactId)
+        if saved {
+            channelInput = ""
+            channelError = nil
+            editingChannelID = nil
+            editingChannelTypeCode = nil
+            isChannelPopoverPresented = false
+        } else {
+            channelError = store.lastErrorMessage ?? "Не удалось сохранить способ связи."
         }
-        socialLinkInput = ""
-        isSocialLinkPopoverPresented = false
+    }
+
+    private func saveManualChannel(typeCode: String) {
+        guard let meta = store.channelRegistry.meta(for: typeCode) else { return }
+        switch store.channelRegistry.strategy(for: typeCode).parseManualHandle(channelInput, meta: meta) {
+        case .success(let input):
+            let saved = editingChannelID.map {
+                store.updateChannel(id: $0, input: input, contactId: contactId)
+            } ?? store.addChannel(input, to: contactId)
+            if saved {
+                channelInput = ""
+                channelError = nil
+                editingChannelID = nil
+                editingChannelTypeCode = nil
+                isChannelPopoverPresented = false
+            } else {
+                channelError = store.lastErrorMessage ?? "Не удалось сохранить способ связи."
+            }
+        case .failure(let error):
+            channelError = error.localizedDescription
+        }
+    }
+
+    private func perform(
+        _ action: String,
+        for channel: ContactChannel,
+        strategy: any ContactChannelStrategy,
+        meta: ContactChannelType
+    ) {
+        switch action {
+        case "open":
+            if let url = strategy.openURL(for: channel, meta: meta) { NSWorkspace.shared.open(url) }
+        case "copyValue":
+            copyToPasteboard(strategy.copyValue(for: channel, meta: meta))
+        case "copyURL":
+            if let url = strategy.openURL(for: channel, meta: meta) { copyToPasteboard(url.absoluteString) }
+        case "edit":
+            channelInput = channel.value
+            channelError = nil
+            editingChannelID = channel.id
+            editingChannelTypeCode = channel.typeCode
+            isChannelPopoverPresented = true
+        case "delete":
+            store.deleteChannel(channel)
+        default:
+            break
+        }
+    }
+
+    private func copyToPasteboard(_ value: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(value, forType: .string)
     }
 
     // MARK: - Statuses Section
@@ -407,27 +474,6 @@ private struct ContactDetailEditor: View {
         DisclosureGroup("Реквизиты и связи", isExpanded: $isDetailsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    labeledField("Telegram", text: $tgUsername, placeholder: "@username")
-                        .frame(maxWidth: .infinity)
-                    labeledField("Instagram", text: $igHandle, placeholder: "@handle")
-                        .frame(maxWidth: .infinity)
-                }
-
-                HStack(spacing: 8) {
-                    labeledField("TikTok", text: $tiktokHandle, placeholder: "@handle или ссылка")
-                        .frame(maxWidth: .infinity)
-                    labeledField("LinkedIn", text: $linkedinHandle, placeholder: "имя или ссылка")
-                        .frame(maxWidth: .infinity)
-                }
-
-                labeledField("Facebook", text: $fbUrl, placeholder: "имя или ссылка")
-                if let invalidPlatform = invalidSocialField {
-                    Text("Проверьте хендл \(invalidPlatform.title): вставьте профильную ссылку или очистите поле.")
-                        .font(.caption2)
-                        .foregroundStyle(.red)
-                }
-
-                HStack(spacing: 8) {
                     labeledField("Club ID", text: $ccClubId, placeholder: "ID")
                         .frame(maxWidth: .infinity)
                     CountryPickerField(selection: $countryCode)
@@ -469,50 +515,29 @@ private struct ContactDetailEditor: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Телефоны")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    ForEach(inspectorStore.phones) { phone in
-                        HStack(spacing: 6) {
-                            Text(phone.phoneE164)
-                                .font(.callout.monospaced())
-                            Spacer()
-                            Button {
-                                let pasteboard = NSPasteboard.general
-                                pasteboard.clearContents()
-                                pasteboard.setString(phone.phoneE164, forType: .string)
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                            }
-                            .help("Скопировать")
-                            .buttonStyle(.plain)
-
-                            Button {
-                                store.deletePhone(phone)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .help("Удалить")
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                    }
-
-                    HStack(spacing: 6) {
-                        TextField("Добавить телефон", text: $newPhoneText)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { addPhone() }
+                    HStack {
+                        Text("Способы связи")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
                         Button {
-                            addPhone()
+                            channelInput = ""
+                            channelError = nil
+                            editingChannelID = nil
+                            editingChannelTypeCode = nil
+                            isChannelPopoverPresented = true
                         } label: {
                             Image(systemName: "plus")
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(Normalization.normalizePhone(newPhoneText) == nil)
+                        .buttonStyle(.plain)
+                        .help("Добавить способ связи")
+                        .popover(isPresented: $isChannelPopoverPresented, arrowEdge: .trailing) {
+                            channelPopover
+                        }
+                    }
+
+                    ForEach(inspectorStore.channels) { channel in
+                        channelChip(channel)
                     }
                 }
 
@@ -1025,7 +1050,7 @@ private struct ContactDetailEditor: View {
                 let window = event.window,
                 window.isKeyWindow,
                 !window.isSheet,
-                !isSocialLinkPopoverPresented,
+                !isChannelPopoverPresented,
                 !isReferrerSearchPresented,
                 !(window.firstResponder is NSText) else {
                 return event
@@ -1040,11 +1065,6 @@ private struct ContactDetailEditor: View {
         if !preservingName {
             fullName = contact.fullName
         }
-        tgUsername = contact.tgUsername ?? ""
-        igHandle = contact.igHandle ?? ""
-        tiktokHandle = contact.tiktokHandle ?? ""
-        linkedinHandle = contact.linkedinHandle ?? ""
-        fbUrl = contact.fbUrl ?? ""
         ccClubId = contact.ccClubId ?? ""
         countryCode = contact.countryCode ?? ""
         city = contact.city ?? ""
@@ -1067,11 +1087,6 @@ private struct ContactDetailEditor: View {
         if !trimmedName.isEmpty {
             updated.fullName = trimmedName
         }
-        updated.tgUsername = normalizedFormHandle(tgUsername, for: .telegram, current: contact.tgUsername)
-        updated.igHandle = normalizedFormHandle(igHandle, for: .instagram, current: contact.igHandle)
-        updated.tiktokHandle = normalizedFormHandle(tiktokHandle, for: .tiktok, current: contact.tiktokHandle)
-        updated.linkedinHandle = normalizedFormHandle(linkedinHandle, for: .linkedin, current: contact.linkedinHandle)
-        updated.fbUrl = normalizedFormHandle(fbUrl, for: .facebook, current: contact.fbUrl)
         updated.ccClubId = Normalization.nilIfBlank(ccClubId)
         let normalizedCountry = CountryCatalog.normalize(countryCode)
         let canonicalCity = CityCatalog.canonicalize(
@@ -1093,31 +1108,7 @@ private struct ContactDetailEditor: View {
         return updated
     }
 
-    private var invalidSocialField: SocialPlatform? {
-        let fields: [(SocialPlatform, String)] = [
-            (.telegram, tgUsername),
-            (.instagram, igHandle),
-            (.tiktok, tiktokHandle),
-            (.linkedin, linkedinHandle),
-            (.facebook, fbUrl)
-        ]
-        return fields.first {
-            Normalization.nilIfBlank($0.1) != nil
-                && SocialHandleNormalizer.normalize($0.1, for: $0.0) == nil
-        }?.0
-    }
-
-    private func normalizedFormHandle(
-        _ value: String,
-        for platform: SocialPlatform,
-        current: String?
-    ) -> String? {
-        guard Normalization.nilIfBlank(value) != nil else { return nil }
-        return SocialHandleNormalizer.normalize(value, for: platform) ?? current
-    }
-
     private func persistContactChanges() {
-        guard invalidSocialField == nil else { return }
         if fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             fullName = contact.fullName
         }
@@ -1133,12 +1124,6 @@ private struct ContactDetailEditor: View {
                 persistContactChanges()
             }
         }
-    }
-
-    private func addPhone() {
-        guard Normalization.normalizePhone(newPhoneText) != nil else { return }
-        store.addPhone(newPhoneText, label: "mobile", to: contactId)
-        newPhoneText = ""
     }
 
     private func submitQuickInteraction(type: InteractionType) {
@@ -1158,17 +1143,6 @@ private struct ContactDetailEditor: View {
         }
     }
 
-
-    private func whatsAppDigits(phones: [ContactPhone]) -> String? {
-        if let firstPhone = phones.first {
-            return firstPhone.phoneDigits
-        }
-        if let waJid = contact.waJid {
-            let digits = waJid.unicodeScalars.filter { CharacterSet.decimalDigits.contains($0) }.map(String.init).joined()
-            return digits.isEmpty ? nil : digits
-        }
-        return nil
-    }
 
     private var locationSummary: String? {
         let country = countryCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1371,126 +1345,5 @@ private struct FlowLayout: Layout {
             currentX += size.width + spacing
             lineHeight = max(lineHeight, size.height)
         }
-    }
-}
-
-private struct ContactChipButton: View {
-    let title: String
-    let systemImage: String
-    let helpText: String
-    let copyValue: String
-    let url: URL
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button {
-            NSWorkspace.shared.open(url)
-        } label: {
-            Label(title, systemImage: systemImage)
-                .font(.caption2.weight(.medium))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(
-                    Color.accentColor.opacity(isHovered ? 0.24 : 0.12),
-                    in: Capsule()
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(Color.accentColor.opacity(isHovered ? 0.45 : 0), lineWidth: 1)
-                )
-                .lineLimit(1)
-        }
-        .buttonStyle(.plain)
-        .help(helpText)
-        .onHover { isHovered = $0 }
-        .contextMenu {
-            Button("Открыть") {
-                NSWorkspace.shared.open(url)
-            }
-            Button("Скопировать") {
-                let pasteboard = NSPasteboard.general
-                pasteboard.clearContents()
-                pasteboard.setString(copyValue, forType: .string)
-            }
-        }
-    }
-}
-
-private struct SocialContactChip: View {
-    let platform: SocialPlatform
-    let handle: String
-    let url: URL
-    let onDelete: () -> Void
-
-    @State private var isHovered = false
-
-    private var title: String {
-        SocialHandleNormalizer.displayHandle(for: platform, handle: handle)
-    }
-
-    var body: some View {
-        Button {
-            NSWorkspace.shared.open(url)
-        } label: {
-            HStack(spacing: 4) {
-                badge
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Color.accentColor.opacity(isHovered ? 0.24 : 0.12), in: Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.accentColor.opacity(isHovered ? 0.45 : 0), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .help("Открыть профиль \(platform.title)")
-        .onHover { isHovered = $0 }
-        .contextMenu {
-            Button("Открыть профиль") {
-                NSWorkspace.shared.open(url)
-            }
-            Button("Копировать хендл") {
-                copyToPasteboard(handle)
-            }
-            Button("Копировать ссылку") {
-                copyToPasteboard(url.absoluteString)
-            }
-            Divider()
-            Button("Удалить", role: .destructive, action: onDelete)
-        }
-    }
-
-    @ViewBuilder
-    private var badge: some View {
-        switch platform {
-        case .telegram:
-            Image(systemName: "paperplane")
-        case .instagram:
-            Image(systemName: "camera")
-        case .tiktok:
-            monogram("TT")
-        case .linkedin:
-            monogram("in")
-        case .facebook:
-            monogram("f")
-        }
-    }
-
-    private func monogram(_ value: String) -> some View {
-        Text(value)
-            .font(.system(size: 8, weight: .bold))
-            .frame(width: 13, height: 13)
-            .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 3))
-    }
-
-    private func copyToPasteboard(_ value: String) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(value, forType: .string)
     }
 }

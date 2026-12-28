@@ -4,8 +4,8 @@
 --   :tg_id           (TEXT or NULL)
 --   :wa_jid          (TEXT or NULL)
 --   :phone_digits    (TEXT or NULL, digits only)
---   :tg_username     (TEXT or NULL)
---   :ig_handle       (TEXT or NULL)
+--   :channel_type    (TEXT or NULL)
+--   :channel_value   (TEXT or NULL)
 --   :fts_name_query  (TEXT or NULL, e.g. 'Анна* AND Ковалёва*')
 
 WITH candidates AS (
@@ -20,20 +20,22 @@ WITH candidates AS (
 
     -- 2. Exact phone digits or last-9-digits match (95% match)
     SELECT contact_id, 95 AS score, 'phone_match' AS reason
-    FROM contact_phones
+    FROM contact_channels
     WHERE :phone_digits IS NOT NULL
+      AND type_code = 'phone'
       AND (
-          phone_digits = :phone_digits
-          OR (LENGTH(:phone_digits) >= 9 AND SUBSTR(phone_digits, -9) = SUBSTR(:phone_digits, -9))
+          value = :phone_digits
+          OR (LENGTH(:phone_digits) >= 9 AND SUBSTR(value, -9) = SUBSTR(:phone_digits, -9))
       )
 
     UNION ALL
 
-    -- 3. Exact social handle match (90% match)
-    SELECT id AS contact_id, 90 AS score, 'handle_match' AS reason
-    FROM contacts
-    WHERE (:tg_username IS NOT NULL AND tg_username = LOWER(TRIM(LTRIM(:tg_username, '@'))))
-       OR (:ig_handle IS NOT NULL AND ig_handle = LOWER(TRIM(LTRIM(:ig_handle, '@'))))
+    -- 3. Exact normalized channel match (90% match)
+    SELECT contact_id, 90 AS score, 'channel_match' AS reason
+    FROM contact_channels
+    WHERE :channel_type IS NOT NULL
+      AND type_code = :channel_type
+      AND value = :channel_value
 
     UNION ALL
 

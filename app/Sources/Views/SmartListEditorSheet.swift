@@ -150,7 +150,7 @@ struct SmartListEditorSheet: View {
                     VStack(alignment: .leading, spacing: 5) {
                         schemaRow(
                             table: "contacts",
-                            columns: "id, full_name, tg_username, ig_handle, country_code, city, relationship_level, stage, interest_product, interest_business, do_not_disturb, last_interaction_at, birth_day, birth_month"
+                            columns: "id, full_name, tg_id, wa_jid, country_code, city, relationship_level, stage, interest_product, interest_business, do_not_disturb, last_interaction_at, birth_day, birth_month"
                         )
                         schemaRow(
                             table: "interactions",

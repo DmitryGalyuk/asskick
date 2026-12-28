@@ -8,12 +8,8 @@ struct NewContactSheet: View {
     let onSelectContact: (Int64) -> Void
 
     @State private var fullName: String = ""
-    @State private var phone: String = ""
-    @State private var tgUsername: String = ""
-    @State private var igHandle: String = ""
-    @State private var tiktokHandle: String = ""
-    @State private var linkedinHandle: String = ""
-    @State private var fbUrl: String = ""
+    @State private var channelInput: String = ""
+    @State private var selectedChannel: NormalizedChannelInput?
     @State private var countryCode: String = ""
     @State private var city: String = ""
     @State private var relationshipLevel: RelationshipLevel = .acquaintance
@@ -33,25 +29,28 @@ struct NewContactSheet: View {
                 TextField("Имя и фамилия *", text: $fullName)
                     .textFieldStyle(.roundedBorder)
 
-                TextField("Телефон (напр. +48 500 111 222)", text: $phone)
+                TextField("Телефон, почта, соцсеть или ссылка…", text: $channelInput)
                     .textFieldStyle(.roundedBorder)
 
-                HStack {
-                    TextField("Telegram (@username)", text: $tgUsername)
-                        .textFieldStyle(.roundedBorder)
-                    TextField("Instagram (@handle)", text: $igHandle)
-                        .textFieldStyle(.roundedBorder)
+                if case .ambiguous(let codes) = channelDetection {
+                    HStack {
+                        ForEach(codes, id: \.self) { code in
+                            Button(store.channelRegistry.meta(for: code)?.title ?? code) {
+                                selectChannelType(code)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                } else if case .channel(let input) = channelDetection {
+                    Text("\(store.channelRegistry.meta(for: input.typeCode)?.title ?? input.typeCode): \(input.value)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if case .error(let message) = channelDetection, !channelInput.isEmpty {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
                 }
-
-                HStack {
-                    TextField("TikTok (@handle)", text: $tiktokHandle)
-                        .textFieldStyle(.roundedBorder)
-                    TextField("LinkedIn (имя или URL)", text: $linkedinHandle)
-                        .textFieldStyle(.roundedBorder)
-                }
-
-                TextField("Facebook (имя или URL)", text: $fbUrl)
-                    .textFieldStyle(.roundedBorder)
 
                 HStack {
                     CountryPickerField(selection: $countryCode)
@@ -90,12 +89,6 @@ struct NewContactSheet: View {
             }
             .formStyle(.grouped)
 
-            if let invalidPlatform = invalidSocialField {
-                Text("Проверьте хендл \(invalidPlatform.title): вставьте профильную ссылку или очистите поле.")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
             if !duplicateCandidates.isEmpty {
                 duplicateWarningBox
             }
@@ -118,7 +111,7 @@ struct NewContactSheet: View {
                         saveContact(forceCreate: true)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(isNameEmpty || invalidSocialField != nil)
+                    .disabled(isNameEmpty || hasInvalidChannelInput)
                 }
 
                 Button("Создать") {
@@ -126,21 +119,22 @@ struct NewContactSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(isNameEmpty || invalidSocialField != nil)
+                .disabled(isNameEmpty || hasInvalidChannelInput)
             }
         }
         .padding(20)
         .frame(width: 520)
         .onChange(of: fullName) { _, _ in refreshMatches() }
-        .onChange(of: phone) { _, _ in refreshMatches() }
-        .onChange(of: phone) { _, newValue in
+        .onChange(of: channelInput) { _, _ in
+            selectedChannel = nil
             if countryCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               let detected = CountryCatalog.detectCountry(fromPhone: newValue) {
+               case .channel(let channel) = channelDetection,
+               channel.typeCode == "phone",
+               let detected = CountryCatalog.detectCountry(fromPhone: "+\(channel.value)") {
                 countryCode = detected
             }
+            refreshMatches()
         }
-        .onChange(of: tgUsername) { _, _ in refreshMatches() }
-        .onChange(of: igHandle) { _, _ in refreshMatches() }
     }
 
     private var duplicateWarningBox: some View {
@@ -194,18 +188,24 @@ struct NewContactSheet: View {
         fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var invalidSocialField: SocialPlatform? {
-        let fields: [(SocialPlatform, String)] = [
-            (.telegram, tgUsername),
-            (.instagram, igHandle),
-            (.tiktok, tiktokHandle),
-            (.linkedin, linkedinHandle),
-            (.facebook, fbUrl)
-        ]
-        return fields.first {
-            Normalization.nilIfBlank($0.1) != nil
-                && SocialHandleNormalizer.normalize($0.1, for: $0.0) == nil
-        }?.0
+    private var channelDetection: ChannelRegistryDetection {
+        if let selectedChannel { return .channel(selectedChannel) }
+        return store.channelRegistry.evaluate(channelInput)
+    }
+
+    private var hasInvalidChannelInput: Bool {
+        guard !channelInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if case .error = channelDetection { return true }
+        return false
+    }
+
+    private func selectChannelType(_ typeCode: String) {
+        guard let meta = store.channelRegistry.meta(for: typeCode) else { return }
+        let strategy = store.channelRegistry.strategy(for: typeCode)
+        if case .success(let input) = strategy.parseManualHandle(channelInput, meta: meta) {
+            selectedChannel = input
+            refreshMatches()
+        }
     }
 
     private var currentDraft: ContactDraft {
@@ -213,12 +213,10 @@ struct NewContactSheet: View {
         let canonicalCity = CityCatalog.canonicalize(city, countryCode: normalizedCountry)
         return ContactDraft(
             fullName: fullName,
-            phone: phone,
-            tgUsername: tgUsername,
-            igHandle: igHandle,
-            fbUrl: fbUrl,
-            tiktokHandle: tiktokHandle,
-            linkedinHandle: linkedinHandle,
+            channels: {
+                if case .channel(let input) = channelDetection { return [input] }
+                return []
+            }(),
             countryCode: normalizedCountry,
             city: canonicalCity.city,
             birthDay: birthDay,
@@ -259,7 +257,7 @@ struct NewContactSheet: View {
             switch reason {
             case "exact_id": return "совпадение ID"
             case "phone_match": return "совпадение телефона"
-            case "handle_match": return "совпадение ника"
+            case "channel_match": return "совпадение способа связи"
             case "name_similar": return "похожее имя"
             default: return reason
             }
