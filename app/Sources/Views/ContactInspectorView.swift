@@ -322,7 +322,7 @@ private struct ContactDetailEditor: View {
     ) -> String {
         switch channel.typeCode {
         case "phone", "whatsapp", "viber":
-            return "+\(channel.value)"
+            return ChannelValidation.formattedPhoneLike(channel.value)
         case "telegram", "instagram", "threads", "tiktok", "linkedin":
             return channel.value.hasPrefix("@") ? channel.value : "@\(channel.value)"
         default:
@@ -369,6 +369,12 @@ private struct ContactDetailEditor: View {
                 .contextMenu {
                     Button("Открыть") { openChannelURL(primary: url, fallback: fallbackURL) }
                     Button("Копировать ссылку") { copyToPasteboard(copyURL.absoluteString) }
+                    Divider()
+                    Button {
+                        store.promoteChannelToPrimary(contactId: contactId, typeCode: derived.typeCode, value: derived.value)
+                    } label: {
+                        Label("Сделать основным", systemImage: "star")
+                    }
                 }
             }
         }

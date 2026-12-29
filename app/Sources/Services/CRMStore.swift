@@ -424,6 +424,41 @@ final class CRMStore {
         }
     }
 
+    @discardableResult
+    func promoteChannelToPrimary(
+        contactId: Int64,
+        typeCode: String,
+        value: String,
+        sortOrder: Int = 0
+    ) -> Bool {
+        guard let meta = channelRegistry.meta(for: typeCode) else {
+            lastErrorMessage = "Неизвестный тип способа связи."
+            return false
+        }
+        let normalized: NormalizedChannelInput
+        switch channelRegistry.strategy(for: typeCode).parseAndNormalize(value, meta: meta) {
+        case .success(let input):
+            normalized = input
+        case .failure(let error):
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+        do {
+            _ = try databaseManager.promoteChannelToPrimary(
+                contactId: contactId,
+                typeCode: normalized.typeCode,
+                value: normalized.value,
+                sortOrder: sortOrder
+            )
+            handleContactListMutation(for: contactId)
+            refreshInspectorChannels(for: contactId)
+            return true
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func deleteChannel(_ channel: ContactChannel) {
         guard let channelId = channel.id else { return }
         do {

@@ -84,6 +84,13 @@ enum ChannelValidation {
     static func trim(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    static func formattedPhoneLike(_ value: String) -> String {
+        let trimmed = trim(value)
+        guard !trimmed.isEmpty, trimmed.allSatisfy(\.isNumber) else {
+            return value
+        }
+        return "+\(trimmed)"
+    }
     static func handle(_ raw: String) -> String? {
         var value = trim(raw)
         while value.hasPrefix("@") { value.removeFirst() }
@@ -439,6 +446,10 @@ struct WhatsAppChannelStrategy: ContactChannelStrategy {
         guard !digits.isEmpty else { return nil }
         return URL(string: "https://wa.me/\(digits)")
     }
+
+    func copyValue(for channel: ContactChannel, meta: ContactChannelType) -> String {
+        ChannelValidation.formattedPhoneLike(channel.value)
+    }
 }
 
 struct ViberChannelStrategy: ContactChannelStrategy {
@@ -473,6 +484,10 @@ struct ViberChannelStrategy: ContactChannelStrategy {
         let digits = trimmed.filter(\.isNumber)
         guard !digits.isEmpty else { return nil }
         return URL(string: "viber://chat?number=%2B\(digits)")
+    }
+
+    func copyValue(for channel: ContactChannel, meta: ContactChannelType) -> String {
+        ChannelValidation.formattedPhoneLike(channel.value)
     }
 }
 

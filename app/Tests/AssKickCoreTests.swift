@@ -1828,6 +1828,118 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(remainingCount, 0)
     }
 
+    func testPromoteDerivedChannelToPrimary() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        let contact = try makeStoreContact("Тест Продвижения")
+        let contactId = try XCTUnwrap(contact.id)
+
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "48501234567"), to: contactId))
+
+        func fetchChannels() throws -> [ContactChannel] {
+            try dbManager.dbWriter.read { db in
+                try dbManager.fetchChannels(for: contactId, in: db)
+            }
+        }
+
+        func derivedChips(for channels: [ContactChannel]) -> [DerivedChannelChip] {
+            let existingTypeCodes = Set(channels.map(\.typeCode))
+            return channels.flatMap { ch in
+                store.channelRegistry.strategy(for: ch.typeCode)
+                    .derivedChips(from: ch, existingTypeCodes: existingTypeCodes)
+            }
+        }
+
+        var channels = try fetchChannels()
+        XCTAssertEqual(channels.count, 1)
+        XCTAssertEqual(channels[0].typeCode, "phone")
+        XCTAssertTrue(channels[0].isPrimary)
+        XCTAssertEqual(Set(derivedChips(for: channels).map(\.typeCode)), Set(["whatsapp", "viber", "telegram"]))
+
+        // Promote derived whatsapp -> materializes row, demotes phone, hides whatsapp from derivedChips
+        XCTAssertTrue(store.promoteChannelToPrimary(contactId: contactId, typeCode: "whatsapp", value: "48501234567"))
+        channels = try fetchChannels()
+        XCTAssertEqual(channels.count, 2)
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        let whatsapp = try XCTUnwrap(channels.first(where: { $0.typeCode == "whatsapp" }))
+        let phone = try XCTUnwrap(channels.first(where: { $0.typeCode == "phone" }))
+        XCTAssertEqual(whatsapp.value, "48501234567")
+        XCTAssertTrue(whatsapp.isPrimary)
+        XCTAssertFalse(phone.isPrimary)
+        XCTAssertEqual(Set(derivedChips(for: channels).map(\.typeCode)), Set(["viber", "telegram"]))
+
+        // CalendarExportService selects promoted WhatsApp primary channel
+        let reminder = Reminder(id: 100, contactId: contactId, dueAt: 1_797_350_400, title: "Проверка WA")
+        let titles = Dictionary(uniqueKeysWithValues: store.channelRegistry.channelTypes.map { ($0.code, $0.title) })
+        let ics = CalendarExportService.makeICSContent(
+            reminder: reminder,
+            contact: contact,
+            channels: channels,
+            channelTitles: titles
+        )
+        let expectedWhatsAppTitle = try XCTUnwrap(titles["whatsapp"])
+        XCTAssertTrue(ics.contains("Способ связи: \(expectedWhatsAppTitle) — +48501234567"))
+
+        // copyValue formats numeric whatsapp/viber with leading '+' and leaves legacy URLs untouched
+        let waMeta = try XCTUnwrap(store.channelRegistry.meta(for: "whatsapp"))
+        let waStrategy = store.channelRegistry.strategy(for: "whatsapp")
+        XCTAssertEqual(waStrategy.copyValue(for: whatsapp, meta: waMeta), "+48501234567")
+        let waLegacyURL = ContactChannel(id: nil, contactId: contactId, typeCode: "whatsapp", value: "https://wa.me/48501234567", isPrimary: false, sortOrder: 0)
+        XCTAssertEqual(waStrategy.copyValue(for: waLegacyURL, meta: waMeta), "https://wa.me/48501234567")
+
+        let viberMeta = try XCTUnwrap(store.channelRegistry.meta(for: "viber"))
+        let viberStrategy = store.channelRegistry.strategy(for: "viber")
+        let viberNumeric = ContactChannel(id: nil, contactId: contactId, typeCode: "viber", value: "48501234567", isPrimary: false, sortOrder: 0)
+        XCTAssertEqual(viberStrategy.copyValue(for: viberNumeric, meta: viberMeta), "+48501234567")
+        let viberLegacyURL = ContactChannel(id: nil, contactId: contactId, typeCode: "viber", value: "https://viber.click/48501234567", isPrimary: false, sortOrder: 0)
+        XCTAssertEqual(viberStrategy.copyValue(for: viberLegacyURL, meta: viberMeta), "https://viber.click/48501234567")
+
+        // CalendarExportService formats numeric phone/whatsapp/viber with '+' and does not double-prefix '++'
+        let phonePrefixed = ContactChannel(id: 1, contactId: contactId, typeCode: "phone", value: "+48501234567", isPrimary: true, sortOrder: 0)
+        let icsPhonePrefixed = CalendarExportService.makeICSContent(reminder: reminder, contact: contact, channels: [phonePrefixed], channelTitles: titles)
+        XCTAssertTrue(icsPhonePrefixed.contains("— +48501234567"))
+        XCTAssertFalse(icsPhonePrefixed.contains("++48501234567"))
+
+        let icsPhoneNumeric = CalendarExportService.makeICSContent(reminder: reminder, contact: contact, channels: [phone], channelTitles: titles)
+        XCTAssertTrue(icsPhoneNumeric.contains("— +48501234567"))
+
+        let viberPrimary = ContactChannel(id: 2, contactId: contactId, typeCode: "viber", value: "48501234567", isPrimary: true, sortOrder: 0)
+        let icsViberNumeric = CalendarExportService.makeICSContent(reminder: reminder, contact: contact, channels: [viberPrimary], channelTitles: titles)
+        let expectedViberTitle = try XCTUnwrap(titles["viber"])
+        XCTAssertTrue(icsViberNumeric.contains("Способ связи: \(expectedViberTitle) — +48501234567"))
+
+        // Promote phone-derived telegram -> stores +digits cleanly and yields phone tg:// and t.me URLs
+        XCTAssertTrue(store.promoteChannelToPrimary(contactId: contactId, typeCode: "telegram", value: "+48501234567"))
+        channels = try fetchChannels()
+        XCTAssertEqual(channels.count, 3)
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        let telegram = try XCTUnwrap(channels.first(where: { $0.typeCode == "telegram" }))
+        XCTAssertEqual(telegram.value, "+48501234567")
+        XCTAssertTrue(telegram.isPrimary)
+        let tgMeta = try XCTUnwrap(store.channelRegistry.meta(for: "telegram"))
+        let tgStrategy = store.channelRegistry.strategy(for: "telegram")
+        XCTAssertEqual(tgStrategy.openURL(for: telegram, meta: tgMeta)?.absoluteString, "tg://resolve?phone=48501234567")
+        XCTAssertEqual(tgStrategy.fallbackOpenURL(for: telegram, meta: tgMeta)?.absoluteString, "https://t.me/+48501234567")
+
+        // Promoting an already-existing (contactId, typeCode, value) reuses the row (no duplicate)
+        let whatsappId = whatsapp.id
+        XCTAssertTrue(store.promoteChannelToPrimary(contactId: contactId, typeCode: "whatsapp", value: "48501234567"))
+        channels = try fetchChannels()
+        XCTAssertEqual(channels.count, 3)
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        let repromotedWhatsApp = try XCTUnwrap(channels.first(where: { $0.typeCode == "whatsapp" }))
+        XCTAssertEqual(repromotedWhatsApp.id, whatsappId)
+        XCTAssertTrue(repromotedWhatsApp.isPrimary)
+
+        // Deleting promoted whatsapp promotes phone back to primary and whatsapp reappears in derivedChips
+        store.deleteChannel(repromotedWhatsApp)
+        channels = try fetchChannels()
+        XCTAssertEqual(channels.count, 2)
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        XCTAssertEqual(channels.first?.typeCode, "phone")
+        XCTAssertEqual(channels.first?.isPrimary, true)
+        XCTAssertEqual(Set(derivedChips(for: channels).map(\.typeCode)), Set(["whatsapp", "viber"]))
+    }
+
     private func makeStoreContact(_ name: String) throws -> Contact {
         try dbManager.saveContact(Contact(fullName: name))
     }

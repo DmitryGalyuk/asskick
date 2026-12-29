@@ -28,7 +28,12 @@ enum CalendarExportService {
             if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
             return ($0.id ?? 0) < ($1.id ?? 0)
         }).first {
-            let value = defaultChannel.typeCode == "phone" ? "+\(defaultChannel.value)" : defaultChannel.value
+            let value: String
+            if ["phone", "whatsapp", "viber"].contains(defaultChannel.typeCode) {
+                value = ChannelValidation.formattedPhoneLike(defaultChannel.value)
+            } else {
+                value = defaultChannel.value
+            }
             let title = channelTitles[defaultChannel.typeCode] ?? defaultChannel.typeCode
             descriptionLines.append("Способ связи: \(title) — \(value)")
         }

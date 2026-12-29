@@ -532,6 +532,60 @@ final class DatabaseManager {
         }
     }
 
+    /// Atomically finds or inserts a channel for `(contactId, typeCode, value)` and promotes it to the sole primary channel.
+    @discardableResult
+    func promoteChannelToPrimary(
+        contactId: Int64,
+        typeCode: String,
+        value: String,
+        sortOrder: Int = 0,
+        in db: Database
+    ) throws -> ContactChannel {
+        let target: ContactChannel
+        if let existing = try ContactChannel
+            .filter(Column("contact_id") == contactId && Column("type_code") == typeCode && Column("value") == value)
+            .fetchOne(db) {
+            target = existing
+        } else {
+            var channel = ContactChannel(
+                contactId: contactId,
+                typeCode: typeCode,
+                value: value,
+                isPrimary: false,
+                sortOrder: sortOrder
+            )
+            try channel.insert(db)
+            target = channel
+        }
+        guard let channelId = target.id else {
+            throw DatabaseError.invalidDatabaseArgument("Способ связи не найден.")
+        }
+        try db.execute(
+            sql: "UPDATE contact_channels SET is_primary = 0 WHERE contact_id = ?",
+            arguments: [contactId]
+        )
+        try db.execute(
+            sql: "UPDATE contact_channels SET is_primary = 1 WHERE id = ? AND contact_id = ?",
+            arguments: [channelId, contactId]
+        )
+        try reindexContact(contactId: contactId, in: db)
+        var promoted = target
+        promoted.isPrimary = true
+        return promoted
+    }
+
+    @discardableResult
+    func promoteChannelToPrimary(
+        contactId: Int64,
+        typeCode: String,
+        value: String,
+        sortOrder: Int = 0
+    ) throws -> ContactChannel {
+        try dbWriter.write { db in
+            try promoteChannelToPrimary(contactId: contactId, typeCode: typeCode, value: value, sortOrder: sortOrder, in: db)
+        }
+    }
+
     /// Records an interaction idempotently by `external_hash`, updates meaningful touches, and updates FTS5.
     @discardableResult
     func recordInteraction(_ interaction: Interaction, in db: Database) throws -> (inserted: Bool, interaction: Interaction) {
