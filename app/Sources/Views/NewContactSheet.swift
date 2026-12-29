@@ -33,7 +33,7 @@ struct NewContactSheet: View {
                     .textFieldStyle(.roundedBorder)
 
                 if case .ambiguous(let codes) = channelDetection {
-                    HStack {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 92))], alignment: .leading, spacing: 6) {
                         ForEach(codes, id: \.self) { code in
                             Button(store.channelRegistry.meta(for: code)?.title ?? code) {
                                 selectChannelType(code)
@@ -43,7 +43,10 @@ struct NewContactSheet: View {
                         }
                     }
                 } else if case .channel(let input) = channelDetection {
-                    Text("\(store.channelRegistry.meta(for: input.typeCode)?.title ?? input.typeCode): \(input.value)")
+                    let formattedValue = ["phone", "whatsapp", "viber"].contains(input.typeCode)
+                        ? "+\(input.value)"
+                        : input.value
+                    Text("\(store.channelRegistry.meta(for: input.typeCode)?.title ?? input.typeCode): \(formattedValue)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if case .error(let message) = channelDetection, !channelInput.isEmpty {

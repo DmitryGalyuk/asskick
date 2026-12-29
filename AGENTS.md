@@ -7,7 +7,7 @@
 - **SQL & Schema Reality:**
   - `sql/schema.sql` holds the complete current database schema (`meta`, 9 `enum` lookup tables, `transactional`, and `index` tables) with `-- @table-kind:` annotations; `sql/seed.sql` holds idempotent enum lookup rows only (`ON CONFLICT(code) DO NOTHING`).
   - `migrations/` lives outside `app/` (never compiled or bundled): `archive/` holds historical Swift migrations verbatim, `pending/` holds unapplied standalone SQL migrations, and `done/` holds applied migrations.
-  - `sql/find_matches.sql` is the shared duplicate detection query used by both Swift and Python (`app/Resources/sql` is a symlink to `../../sql`).
+  - `sql/find_matches.sql` is the shared duplicate detection query used by Swift (`app/Resources/sql` is a symlink to `../../sql`).
 - **External Scripts:** Standalone Python 3.12+ utility `scripts/build_cities.py`; Coral Club reference is frozen at `docs/reference/backfill_coral_orders.py`.
 - **AI Scope:** Local LLM (`fm` / Ollama) is strictly for unstructured text tasks, never for generating SQL queries.
 

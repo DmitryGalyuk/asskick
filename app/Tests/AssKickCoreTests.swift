@@ -1393,6 +1393,353 @@ final class AssKickCoreTests: XCTestCase {
         XCTAssertEqual(try outdatedCheck.read { db in try String.fetchOne(db, sql: "SELECT full_name FROM contacts WHERE id = 1") }, "Preserved Row")
     }
 
+    private func makeChannelRegistry() throws -> ContactChannelRegistry {
+        let types = try dbManager.dbWriter.read { db in
+            try ContactChannelType.filter(Column("is_active") == true).order(Column("sort_order").asc).fetchAll(db)
+        }
+        return ContactChannelRegistry(channelTypes: types)
+    }
+
+    func testChannelNormalizationSocialURLsAndHandles() throws {
+        let registry = try makeChannelRegistry()
+
+        // Telegram
+        XCTAssertEqual(
+            registry.evaluate("https://t.me/SomeUser?start=1"),
+            .channel(NormalizedChannelInput(typeCode: "telegram", value: "someuser"))
+        )
+        let tgMeta = try XCTUnwrap(registry.meta(for: "telegram"))
+        XCTAssertEqual(
+            try registry.strategy(for: "telegram").parseManualHandle("@SomeUser", meta: tgMeta).get(),
+            NormalizedChannelInput(typeCode: "telegram", value: "someuser")
+        )
+
+        // Instagram
+        XCTAssertEqual(
+            registry.evaluate("https://www.instagram.com/Jane.Doe/"),
+            .channel(NormalizedChannelInput(typeCode: "instagram", value: "jane.doe"))
+        )
+        let igMeta = try XCTUnwrap(registry.meta(for: "instagram"))
+        XCTAssertEqual(
+            try registry.strategy(for: "instagram").parseManualHandle("@Jane.Doe", meta: igMeta).get(),
+            NormalizedChannelInput(typeCode: "instagram", value: "jane.doe")
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.instagram.com/p/ABC123/"),
+            .channel(NormalizedChannelInput(typeCode: "link", value: "https://www.instagram.com/p/ABC123"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.instagram.com/reel/XYZ789/"),
+            .channel(NormalizedChannelInput(typeCode: "link", value: "https://www.instagram.com/reel/XYZ789"))
+        )
+
+        // TikTok
+        XCTAssertEqual(
+            registry.evaluate("https://www.tiktok.com/@Chef.Name/video/123?lang=en"),
+            .channel(NormalizedChannelInput(typeCode: "tiktok", value: "chef.name"))
+        )
+        let ttMeta = try XCTUnwrap(registry.meta(for: "tiktok"))
+        XCTAssertEqual(
+            try registry.strategy(for: "tiktok").parseManualHandle("@Chef.Name", meta: ttMeta).get(),
+            NormalizedChannelInput(typeCode: "tiktok", value: "chef.name")
+        )
+        if case .error(let msg) = registry.evaluate("https://vm.tiktok.com/ZM12345/") {
+            XCTAssertTrue(msg.contains("TikTok"))
+        } else {
+            XCTFail("Expected explicit error for vm.tiktok.com")
+        }
+        if case .error(let msg) = registry.evaluate("https://vt.tiktok.com/ZS98765/") {
+            XCTAssertTrue(msg.contains("TikTok"))
+        } else {
+            XCTFail("Expected explicit error for vt.tiktok.com")
+        }
+
+        // LinkedIn
+        XCTAssertEqual(
+            registry.evaluate("https://pl.linkedin.com/in/Jan-Kowalski/"),
+            .channel(NormalizedChannelInput(typeCode: "linkedin", value: "jan-kowalski"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.linkedin.com/company/AcmeCorp/"),
+            .channel(NormalizedChannelInput(typeCode: "link", value: "https://www.linkedin.com/company/AcmeCorp"))
+        )
+
+        // Facebook
+        XCTAssertEqual(
+            registry.evaluate("https://m.facebook.com/IvanPetrov"),
+            .channel(NormalizedChannelInput(typeCode: "facebook", value: "ivanpetrov"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://fb.com/MariaS"),
+            .channel(NormalizedChannelInput(typeCode: "facebook", value: "marias"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.facebook.com/profile.php?id=1000123456"),
+            .channel(NormalizedChannelInput(typeCode: "facebook", value: "profile.php?id=1000123456"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.facebook.com/share/p/AbC123/"),
+            .channel(NormalizedChannelInput(typeCode: "link", value: "https://www.facebook.com/share/p/AbC123"))
+        )
+    }
+
+    func testChannelNewerTypesTemplateAndDottedPhones() throws {
+        let registry = try makeChannelRegistry()
+
+        // Threads
+        XCTAssertEqual(
+            registry.evaluate("https://www.threads.net/@SomeUser"),
+            .channel(NormalizedChannelInput(typeCode: "threads", value: "someuser"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://threads.com/@OtherUser"),
+            .channel(NormalizedChannelInput(typeCode: "threads", value: "otheruser"))
+        )
+        let threadsMeta = try XCTUnwrap(registry.meta(for: "threads"))
+        XCTAssertEqual(
+            try registry.strategy(for: "threads").parseManualHandle("@ThreadsHandle", meta: threadsMeta).get(),
+            NormalizedChannelInput(typeCode: "threads", value: "threadshandle")
+        )
+
+        // YouTube
+        let ytMeta = try XCTUnwrap(registry.meta(for: "youtube"))
+        XCTAssertEqual(
+            try registry.strategy(for: "youtube").parseManualHandle("@MyChannel", meta: ytMeta).get(),
+            NormalizedChannelInput(typeCode: "youtube", value: "https://www.youtube.com/@mychannel")
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.youtube.com/@CoolCreator"),
+            .channel(NormalizedChannelInput(typeCode: "youtube", value: "https://www.youtube.com/@CoolCreator"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw"),
+            .channel(NormalizedChannelInput(typeCode: "youtube", value: "https://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.youtube.com/c/SomeBrand"),
+            .channel(NormalizedChannelInput(typeCode: "youtube", value: "https://www.youtube.com/c/SomeBrand"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://www.youtube.com/user/LegacyUser"),
+            .channel(NormalizedChannelInput(typeCode: "youtube", value: "https://www.youtube.com/user/LegacyUser"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://youtu.be/dQw4w9WgXcQ?t=42"),
+            .channel(NormalizedChannelInput(typeCode: "youtube", value: "https://youtu.be/dQw4w9WgXcQ?t=42"))
+        )
+
+        // WhatsApp & Viber
+        XCTAssertEqual(
+            registry.evaluate("https://wa.me/48501234567"),
+            .channel(NormalizedChannelInput(typeCode: "whatsapp", value: "48501234567"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://api.whatsapp.com/send?phone=48501234567&text=Hi"),
+            .channel(NormalizedChannelInput(typeCode: "whatsapp", value: "48501234567"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("viber://chat/?number=%2B48501234567"),
+            .channel(NormalizedChannelInput(typeCode: "viber", value: "48501234567"))
+        )
+
+        // GenericLink
+        XCTAssertEqual(
+            registry.evaluate("https://Example.COM/PathCase?Foo=Bar"),
+            .channel(NormalizedChannelInput(typeCode: "link", value: "https://example.com/PathCase?Foo=Bar"))
+        )
+        XCTAssertEqual(
+            registry.evaluate("https://example.com/"),
+            .channel(NormalizedChannelInput(typeCode: "link", value: "https://example.com"))
+        )
+        for bad in ["javascript:alert(1)", "file:///etc/passwd", "mailto:test@example.com", "data:text/plain,hi", "bareword"] {
+            if bad == "bareword" {
+                if case .ambiguous(let choices) = registry.evaluate(bad) {
+                    XCTAssertFalse(choices.contains("link"))
+                } else {
+                    XCTFail("Expected ambiguous without link for \(bad)")
+                }
+            } else {
+                let linkMeta = try XCTUnwrap(registry.meta(for: "link"))
+                if case .success = registry.strategy(for: "link").parseAndNormalize(bad, meta: linkMeta) {
+                    XCTFail("Expected GenericLink to reject \(bad)")
+                }
+            }
+        }
+
+        // TemplateChannelStrategy
+        let customMeta = ContactChannelType(
+            code: "vk_custom",
+            title: "VK",
+            icon: "link",
+            urlTemplate: "https://example.com/u?id={value}",
+            matchRegex: "^[a-z0-9._-]+$",
+            sortOrder: 99,
+            isActive: true
+        )
+        let templateStrategy = registry.strategy(for: "vk_custom")
+        if case .success = templateStrategy.parseAndNormalize("Bad Space", meta: customMeta) {
+            XCTFail("Expected regex rejection for invalid template value")
+        }
+        let encodedChannel = ContactChannel(contactId: 1, typeCode: "vk_custom", value: "a&b+c=d/e")
+        XCTAssertEqual(
+            templateStrategy.openURL(for: encodedChannel, meta: customMeta)?.absoluteString,
+            "https://example.com/u?id=a%26b%2Bc%3Dd%2Fe"
+        )
+        let directURLChannel = ContactChannel(contactId: 1, typeCode: "vk_custom", value: "https://example.com/direct?x=1")
+        XCTAssertEqual(
+            templateStrategy.openURL(for: directURLChannel, meta: customMeta)?.absoluteString,
+            "https://example.com/direct?x=1"
+        )
+
+        // Dotted phone vs dotted handle vs domain
+        XCTAssertEqual(
+            registry.evaluate("48.501.234.567"),
+            .channel(NormalizedChannelInput(typeCode: "phone", value: "48501234567"))
+        )
+        XCTAssertNil(Normalization.normalizePhone("12.34.5"))
+        XCTAssertNil(Normalization.normalizePhone("ivan.petrov"))
+        XCTAssertNil(Normalization.normalizePhone("123.456.com"))
+        if case .ambiguous(let choices) = registry.evaluate("ivan.petrov") {
+            XCTAssertTrue(choices.contains("telegram"))
+        } else {
+            XCTFail("Expected ambiguous for dotted handle ivan.petrov")
+        }
+    }
+
+    func testPrimaryChannelSwitchingOrderingAndDeletePromotion() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        let contact = try makeStoreContact("Тест Основной")
+        let contactId = try XCTUnwrap(contact.id)
+
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "email", value: "first@example.com"), to: contactId))
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "48501234567"), to: contactId))
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "telegram", value: "myhandle"), to: contactId))
+
+        var channels = try dbManager.dbWriter.read { db in
+            try dbManager.fetchChannels(for: contactId, in: db)
+        }
+        XCTAssertEqual(channels.count, 3)
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        XCTAssertEqual(channels.first?.typeCode, "email")
+        XCTAssertEqual(channels.first?.isPrimary, true)
+
+        // Phone has lower type sort_order than telegram, so without primary they follow type order
+        let phone = try XCTUnwrap(channels.first(where: { $0.typeCode == "phone" }))
+        let phoneId = try XCTUnwrap(phone.id)
+        let tg = try XCTUnwrap(channels.first(where: { $0.typeCode == "telegram" }))
+
+        // Commands: setPrimary only on non-primary channels
+        let emailMeta = try XCTUnwrap(store.channelRegistry.meta(for: "email"))
+        let tgMeta = try XCTUnwrap(store.channelRegistry.meta(for: "telegram"))
+        XCTAssertFalse(store.channelRegistry.strategy(for: "email").commands(for: channels[0], meta: emailMeta).contains(where: { $0.id == "setPrimary" }))
+        XCTAssertTrue(store.channelRegistry.strategy(for: "telegram").commands(for: tg, meta: tgMeta).contains(where: { $0.id == "setPrimary" }))
+
+        // Atomic switch
+        XCTAssertTrue(store.setPrimaryChannel(channelId: phoneId, contactId: contactId))
+        channels = try dbManager.dbWriter.read { db in
+            try dbManager.fetchChannels(for: contactId, in: db)
+        }
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        XCTAssertEqual(channels.first?.id, phoneId)
+
+        // Delete primary promotes next channel by canonical order (telegram vs email by type sort_order)
+        let expectedPromoted = channels[1].id
+        store.deleteChannel(channels[0])
+        channels = try dbManager.dbWriter.read { db in
+            try dbManager.fetchChannels(for: contactId, in: db)
+        }
+        XCTAssertEqual(channels.count, 2)
+        XCTAssertEqual(channels.filter(\.isPrimary).count, 1)
+        XCTAssertEqual(channels.first?.id, expectedPromoted)
+        XCTAssertEqual(channels.first?.isPrimary, true)
+    }
+
+    func testChannelDuplicatesCountryAutoDetectCascadeMergeSearchAndCalendar() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        let contactA = try makeStoreContact("Контакт Альфа")
+        let contactAId = try XCTUnwrap(contactA.id)
+
+        // Duplicate rejection on add
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "telegram", value: "alpha_tg"), to: contactAId))
+        XCTAssertFalse(store.addChannel(NormalizedChannelInput(typeCode: "telegram", value: "alpha_tg"), to: contactAId))
+        XCTAssertEqual(store.lastErrorMessage, "Такой способ связи уже добавлен.")
+
+        // Duplicate rejection and country auto-detection on update
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "email", value: "alpha@example.com"), to: contactAId))
+        let emailCh = try XCTUnwrap(try dbManager.dbWriter.read { db in
+            try ContactChannel.filter(Column("contact_id") == contactAId && Column("type_code") == "email").fetchOne(db)
+        })
+        let emailId = try XCTUnwrap(emailCh.id)
+        XCTAssertFalse(store.updateChannel(id: emailId, input: NormalizedChannelInput(typeCode: "telegram", value: "alpha_tg"), contactId: contactAId))
+        XCTAssertEqual(store.lastErrorMessage, "Такой способ связи уже добавлен.")
+
+        XCTAssertTrue(store.updateChannel(id: emailId, input: NormalizedChannelInput(typeCode: "phone", value: "48501234567"), contactId: contactAId))
+        let updatedA = try XCTUnwrap(try dbManager.dbWriter.read { db in try Contact.fetchOne(db, key: contactAId) })
+        XCTAssertEqual(updatedA.countryCode, "PL")
+
+        // Merge preserves unique channels and enforces at most one primary
+        let contactB = try makeStoreContact("Контакт Бета")
+        let contactBId = try XCTUnwrap(contactB.id)
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "phone", value: "48501234567"), to: contactBId))
+        XCTAssertTrue(store.addChannel(NormalizedChannelInput(typeCode: "link", value: "https://example.org/beta"), to: contactBId))
+
+        var suggestion = MergeSuggestion(
+            contactIdA: contactAId,
+            contactIdB: contactBId,
+            confidence: 95,
+            matchReason: "phone_match",
+            status: .pending
+        )
+        try dbManager.dbWriter.write { db in try suggestion.insert(db) }
+        store.mergeSuggestion(suggestion)
+
+        let mergedChannels = try dbManager.dbWriter.read { db in
+            try dbManager.fetchChannels(for: contactAId, in: db)
+        }
+        XCTAssertEqual(mergedChannels.count, 3)
+        XCTAssertEqual(mergedChannels.filter(\.isPrimary).count, 1)
+
+        // Search finds by phone (with & without +), handle, link URL after reindexContact and rebuildFullSearchIndex
+        func assertSearchable() throws {
+            let queries = ["48501234567", "+48501234567", "alpha_tg", "example.org"]
+            for q in queries {
+                let ids = try dbManager.dbWriter.read { db in
+                    try dbManager.searchContactIDs(query: q, in: db)
+                }
+                XCTAssertTrue(ids.contains(contactAId), "Expected search hit for \(q)")
+            }
+            let item = try XCTUnwrap(try dbManager.dbWriter.read { db in
+                try dbManager.fetchContactListItem(id: contactAId, in: db)
+            })
+            XCTAssertTrue(item.searchBlob.contains("+48501234567"))
+            XCTAssertTrue(item.searchBlob.contains("48501234567"))
+        }
+        try assertSearchable()
+        try dbManager.rebuildFullSearchIndex()
+        try assertSearchable()
+
+        // CalendarExportService outputs Russian channel title and prefers isPrimary
+        let secondaryPhone = ContactChannel(id: 1, contactId: contactAId, typeCode: "phone", value: "48500000000", isPrimary: false, sortOrder: 0)
+        let primaryPhone = ContactChannel(id: 2, contactId: contactAId, typeCode: "phone", value: "48501234567", isPrimary: true, sortOrder: 10)
+        let reminder = Reminder(id: 99, contactId: contactAId, dueAt: 1_797_350_400, title: "Проверка")
+        let titles = Dictionary(uniqueKeysWithValues: store.channelRegistry.channelTypes.map { ($0.code, $0.title) })
+        let ics = CalendarExportService.makeICSContent(
+            reminder: reminder,
+            contact: updatedA,
+            channels: [secondaryPhone, primaryPhone],
+            channelTitles: titles
+        )
+        let expectedTitle = try XCTUnwrap(titles["phone"])
+        XCTAssertTrue(ics.contains("Способ связи: \(expectedTitle) — +48501234567"))
+
+        // Cascade delete of contact_channels when contact is deleted
+        try dbManager.deleteContact(id: contactAId)
+        let remainingCount = try dbManager.dbWriter.read { db in
+            try ContactChannel.filter(Column("contact_id") == contactAId).fetchCount(db)
+        }
+        XCTAssertEqual(remainingCount, 0)
+    }
+
     private func makeStoreContact(_ name: String) throws -> Contact {
         try dbManager.saveContact(Contact(fullName: name))
     }

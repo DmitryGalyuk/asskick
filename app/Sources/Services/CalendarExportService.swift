@@ -11,6 +11,7 @@ enum CalendarExportService {
         reminder: Reminder,
         contact: Contact,
         channels: [ContactChannel] = [],
+        channelTitles: [String: String] = [:],
         timeZone: TimeZone = .current,
         now: Date = Date()
     ) -> String {
@@ -28,7 +29,8 @@ enum CalendarExportService {
             return ($0.id ?? 0) < ($1.id ?? 0)
         }).first {
             let value = defaultChannel.typeCode == "phone" ? "+\(defaultChannel.value)" : defaultChannel.value
-            descriptionLines.append("Способ связи: \(defaultChannel.typeCode) — \(value)")
+            let title = channelTitles[defaultChannel.typeCode] ?? defaultChannel.typeCode
+            descriptionLines.append("Способ связи: \(title) — \(value)")
         }
         if let city = Normalization.nilIfBlank(contact.city) {
             let location = [contact.countryCode, city].compactMap { Normalization.nilIfBlank($0) }.joined(separator: ", ")
@@ -86,12 +88,18 @@ enum CalendarExportService {
         _ reminder: Reminder,
         contact: Contact,
         channels: [ContactChannel] = [],
+        channelTitles: [String: String] = [:],
         directory: URL = URL(fileURLWithPath: "/tmp", isDirectory: true),
         openInCalendar: Bool = true
     ) throws -> URL {
         let idPart = reminder.id.map(String.init) ?? UUID().uuidString
         let fileURL = directory.appendingPathComponent("asskick_reminder_\(idPart).ics")
-        let content = makeICSContent(reminder: reminder, contact: contact, channels: channels)
+        let content = makeICSContent(
+            reminder: reminder,
+            contact: contact,
+            channels: channels,
+            channelTitles: channelTitles
+        )
         try content.write(to: fileURL, atomically: true, encoding: .utf8)
 
         if openInCalendar {

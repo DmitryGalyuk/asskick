@@ -379,12 +379,42 @@ final class CRMStore {
     func updateChannel(id: Int64, input: NormalizedChannelInput, contactId: Int64) -> Bool {
         do {
             try databaseManager.dbWriter.write { db in
+                let duplicate = try ContactChannel
+                    .filter(Column("contact_id") == contactId
+                            && Column("type_code") == input.typeCode
+                            && Column("value") == input.value
+                            && Column("id") != id)
+                    .fetchOne(db)
+                guard duplicate == nil else {
+                    throw DatabaseError.invalidDatabaseArgument("Такой способ связи уже добавлен.")
+                }
                 try db.execute(
                     sql: "UPDATE contact_channels SET type_code = ?, value = ? WHERE id = ? AND contact_id = ?",
                     arguments: [input.typeCode, input.value, id, contactId]
                 )
                 try databaseManager.reindexContact(contactId: contactId, in: db)
+                guard input.typeCode == "phone" else { return }
+                guard var contact = try Contact.fetchOne(db, key: contactId),
+                      Normalization.nilIfBlank(contact.countryCode) == nil,
+                      let detected = CountryCatalog.detectCountry(fromPhone: "+\(input.value)") else {
+                    return
+                }
+                contact.countryCode = detected
+                _ = try databaseManager.saveContact(contact, in: db)
             }
+            handleContactListMutation(for: contactId)
+            refreshInspectorChannels(for: contactId)
+            return true
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func setPrimaryChannel(channelId: Int64, contactId: Int64) -> Bool {
+        do {
+            try databaseManager.setPrimaryChannel(channelId: channelId, contactId: contactId)
             handleContactListMutation(for: contactId)
             refreshInspectorChannels(for: contactId)
             return true
@@ -398,7 +428,17 @@ final class CRMStore {
         guard let channelId = channel.id else { return }
         do {
             try databaseManager.dbWriter.write { db in
+                let existing = try ContactChannel.fetchOne(db, key: channelId)
                 _ = try ContactChannel.deleteOne(db, key: channelId)
+                if existing?.isPrimary == true {
+                    let remaining = try databaseManager.fetchChannels(for: channel.contactId, in: db)
+                    if let nextPrimary = remaining.first, let nextId = nextPrimary.id {
+                        try db.execute(
+                            sql: "UPDATE contact_channels SET is_primary = 1 WHERE id = ?",
+                            arguments: [nextId]
+                        )
+                    }
+                }
                 try databaseManager.reindexContact(contactId: channel.contactId, in: db)
             }
             handleContactListMutation(for: channel.contactId)
@@ -490,11 +530,18 @@ final class CRMStore {
 
     func exportReminderToCalendar(_ reminder: Reminder) {
         let channels = channelsByContactId[reminder.contactId] ?? []
+        let channelTitles = Dictionary(uniqueKeysWithValues: channelRegistry.channelTypes.map { ($0.code, $0.title) })
         do {
             guard let contact = try databaseManager.dbWriter.read({ db in
                 try Contact.fetchOne(db, key: reminder.contactId)
             }) else { return }
-            _ = try CalendarExportService.exportReminder(reminder, contact: contact, channels: channels, openInCalendar: true)
+            _ = try CalendarExportService.exportReminder(
+                reminder,
+                contact: contact,
+                channels: channels,
+                channelTitles: channelTitles,
+                openInCalendar: true
+            )
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -632,16 +679,35 @@ final class CRMStore {
                     primary.birthYear = primary.birthYear ?? secondary.birthYear
                 }
 
-                // Reassign child records from secondary to primary
-                try db.execute(
-                    sql: """
-                    INSERT OR IGNORE INTO contact_channels(contact_id,type_code,value,is_primary,sort_order,created_at)
-                    SELECT ?,type_code,value,is_primary,sort_order,created_at
-                    FROM contact_channels WHERE contact_id = ?
-                    """,
-                    arguments: [suggestion.contactIdA, suggestion.contactIdB]
-                )
-                try db.execute(sql:"DELETE FROM contact_channels WHERE contact_id = ?", arguments:[suggestion.contactIdB])
+                // Reassign child records from secondary to primary, keeping at most one primary channel
+                var primaryHasMainChannel = try ContactChannel
+                    .filter(Column("contact_id") == suggestion.contactIdA && Column("is_primary") == true)
+                    .fetchCount(db) > 0
+                let secondaryChannels = try ContactChannel
+                    .filter(Column("contact_id") == suggestion.contactIdB)
+                    .order(Column("is_primary").desc, Column("sort_order").asc, Column("id").asc)
+                    .fetchAll(db)
+                for channel in secondaryChannels {
+                    let shouldBePrimary = !primaryHasMainChannel && channel.isPrimary
+                    try db.execute(
+                        sql: """
+                        INSERT OR IGNORE INTO contact_channels(contact_id, type_code, value, is_primary, sort_order, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        arguments: [
+                            suggestion.contactIdA,
+                            channel.typeCode,
+                            channel.value,
+                            shouldBePrimary,
+                            channel.sortOrder,
+                            channel.createdAt
+                        ]
+                    )
+                    if shouldBePrimary && db.changesCount > 0 {
+                        primaryHasMainChannel = true
+                    }
+                }
+                try db.execute(sql: "DELETE FROM contact_channels WHERE contact_id = ?", arguments: [suggestion.contactIdB])
                 try db.execute(
                     sql: "UPDATE interactions SET contact_id = ? WHERE contact_id = ?",
                     arguments: [suggestion.contactIdA, suggestion.contactIdB]
@@ -864,10 +930,7 @@ final class CRMStore {
         do {
             let snapshot = try databaseManager.dbWriter.read { db in
                 let contact = try Contact.fetchOne(db, key: contactId)
-                let channels = try ContactChannel
-                    .filter(Column("contact_id") == contactId)
-                    .order(Column("sort_order").asc, Column("id").asc)
-                    .fetchAll(db)
+                let channels = try databaseManager.fetchChannels(for: contactId, in: db)
                 return (contact, channels)
             }
             if let contact = snapshot.0 { inspectorStore.updateContact(contact) }
@@ -982,10 +1045,7 @@ final class InspectorStore {
             do {
                 let snapshot = try await databaseManager.dbWriter.read { db -> InspectorSnapshot in
                     let contact = try Contact.fetchOne(db, key: contactId)
-                    let channels = try ContactChannel
-                        .filter(Column("contact_id") == contactId)
-                        .order(Column("sort_order").asc, Column("id").asc)
-                        .fetchAll(db)
+                    let channels = try databaseManager.fetchChannels(for: contactId, in: db)
                     let interactions = try Interaction
                         .filter(Column("contact_id") == contactId)
                         .order(Column("happened_at").desc, Column("id").desc)

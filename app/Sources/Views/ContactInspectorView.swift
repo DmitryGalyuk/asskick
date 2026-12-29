@@ -165,8 +165,9 @@ private struct ContactDetailEditor: View {
         let channelTypes = store.channelRegistry
         let existingTypeCodes = Set(channels.map(\.typeCode))
         let derivedChannels = channels
-            .filter { $0.typeCode == "phone" }
-            .flatMap { channelTypes.strategy(for: "phone").derivedChips(from: $0, existingTypeCodes: existingTypeCodes) }
+            .first(where: { $0.typeCode == "phone" })
+            .map { channelTypes.strategy(for: "phone").derivedChips(from: $0, existingTypeCodes: existingTypeCodes) }
+            ?? []
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -251,12 +252,12 @@ private struct ContactDetailEditor: View {
                     Button {
                         NSWorkspace.shared.open(url)
                     } label: {
-                        channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta))
+                        channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta), isPrimary: channel.isPrimary)
                     }
                     .buttonStyle(.plain)
                     .help(url.absoluteString)
                 } else {
-                    channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta))
+                    channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta), isPrimary: channel.isPrimary)
                         .help(strategy.copyValue(for: channel, meta: meta))
                 }
             }
@@ -285,12 +286,12 @@ private struct ContactDetailEditor: View {
                     Button {
                         NSWorkspace.shared.open(url)
                     } label: {
-                        channelLabel(icon: meta.icon, title: valueText)
+                        channelLabel(icon: meta.icon, title: valueText, isPrimary: channel.isPrimary)
                     }
                     .buttonStyle(.plain)
                     .help(url.absoluteString)
                 } else {
-                    channelLabel(icon: meta.icon, title: valueText)
+                    channelLabel(icon: meta.icon, title: valueText, isPrimary: channel.isPrimary)
                         .help(strategy.copyValue(for: channel, meta: meta))
                 }
                 Text(meta.title)
@@ -369,7 +370,7 @@ private struct ContactDetailEditor: View {
         }
     }
 
-    private func channelLabel(icon: String, title: String) -> some View {
+    private func channelLabel(icon: String, title: String, isPrimary: Bool = false) -> some View {
         HStack(spacing: 4) {
             if icon.hasPrefix("monogram:") {
                 Text(String(icon.dropFirst("monogram:".count)))
@@ -383,6 +384,11 @@ private struct ContactDetailEditor: View {
             Text(title)
                 .font(.caption2.weight(.medium))
                 .lineLimit(1)
+            if isPrimary {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.orange)
+            }
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
@@ -410,7 +416,10 @@ private struct ContactDetailEditor: View {
                 .onSubmit(saveDetectedChannel)
             switch channelDetection {
             case .channel(let input):
-                Text("\(store.channelRegistry.meta(for: input.typeCode)?.title ?? input.typeCode): \(input.value)")
+                let formattedValue = ["phone", "whatsapp", "viber"].contains(input.typeCode)
+                    ? "+\(input.value)"
+                    : input.value
+                Text("\(store.channelRegistry.meta(for: input.typeCode)?.title ?? input.typeCode): \(formattedValue)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let channelError {
@@ -491,6 +500,10 @@ private struct ContactDetailEditor: View {
             editingChannelID = channel.id
             editingChannelTypeCode = channel.typeCode
             activeChannelPopover = .header
+        case "setPrimary":
+            if let channelId = channel.id {
+                store.setPrimaryChannel(channelId: channelId, contactId: channel.contactId)
+            }
         case "delete":
             store.deleteChannel(channel)
         default:

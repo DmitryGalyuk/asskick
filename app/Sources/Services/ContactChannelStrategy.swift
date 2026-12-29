@@ -66,6 +66,13 @@ extension ContactChannelStrategy {
                 at: 2
             )
         }
+        if !channel.isPrimary {
+            let insertIndex = min(3, commands.count - 1)
+            commands.insert(
+                ChannelCommand(id: "setPrimary", title: "Сделать основным", symbolName: "star", isDestructive: false),
+                at: insertIndex
+            )
+        }
         return commands
     }
 }
@@ -137,7 +144,11 @@ struct EmailChannelStrategy: ContactChannelStrategy {
     func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
         let value = ChannelValidation.trim(raw).lowercased()
         let parts = value.split(separator: "@", omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[0].isEmpty, !value.contains(where: \.isWhitespace),
+        guard parts.count == 2,
+              !parts[0].isEmpty,
+              !value.contains("://"),
+              !value.contains("/"),
+              !value.contains(where: \.isWhitespace),
               parts[1].split(separator: ".").count >= 2,
               parts[1].split(separator: ".").allSatisfy({ !$0.isEmpty }) else {
             return .failure(ChannelValidationError(message: "Введите корректный email"))
@@ -208,78 +219,269 @@ struct HandleChannelStrategy: ContactChannelStrategy {
     }
 }
 
-struct TelegramChannelStrategy: ContactChannelStrategy { let typeCode="telegram"; var supportsQuickHandleButton:Bool{true}; func matches(_ raw:String,meta:ContactChannelType)->Bool{HandleChannelStrategy(typeCode:typeCode,hostHints:["t.me","telegram.me"]).matches(raw,meta:meta)}; func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["t.me","telegram.me"]).parseAndNormalize(raw,meta:meta)}; func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["t.me","telegram.me"]).parseManualHandle(raw,meta:meta)} }
-struct InstagramChannelStrategy: ContactChannelStrategy { let typeCode="instagram"; var supportsQuickHandleButton:Bool{true}; func matches(_ raw:String,meta:ContactChannelType)->Bool{HandleChannelStrategy(typeCode:typeCode,hostHints:["instagram.com"]).matches(raw,meta:meta)}; func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["instagram.com"]).parseAndNormalize(raw,meta:meta)}; func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["instagram.com"]).parseManualHandle(raw,meta:meta)} }
-struct TikTokChannelStrategy: ContactChannelStrategy { let typeCode="tiktok"; var supportsQuickHandleButton:Bool{true}; func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}; func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let lower=raw.lowercased();if lower.contains("vm.tiktok.com")||lower.contains("vt.tiktok.com"){return.failure(.init(message:"Короткие ссылки TikTok не поддерживаются"))};return HandleChannelStrategy(typeCode:typeCode,hostHints:["tiktok.com"]).parseAndNormalize(raw,meta:meta)}; func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["tiktok.com"]).parseManualHandle(raw,meta:meta)} }
-struct LinkedInChannelStrategy: ContactChannelStrategy { let typeCode="linkedin"; var supportsQuickHandleButton:Bool{true}; func matches(_ raw:String,meta:ContactChannelType)->Bool{HandleChannelStrategy(typeCode:typeCode,hostHints:["linkedin.com"]).matches(raw,meta:meta)}; func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["linkedin.com"]).parseAndNormalize(raw,meta:meta)}; func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["linkedin.com"]).parseManualHandle(raw,meta:meta)} }
-struct FacebookChannelStrategy: ContactChannelStrategy { let typeCode="facebook"; var supportsQuickHandleButton:Bool{true}; func matches(_ raw:String,meta:ContactChannelType)->Bool{HandleChannelStrategy(typeCode:typeCode,hostHints:["facebook.com","fb.com"]).matches(raw,meta:meta)}; func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["facebook.com","fb.com"]).parseAndNormalize(raw,meta:meta)}; func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{HandleChannelStrategy(typeCode:typeCode,hostHints:["facebook.com","fb.com"]).parseManualHandle(raw,meta:meta)} }
+struct TelegramChannelStrategy: ContactChannelStrategy {
+    let typeCode = "telegram"
+    var supportsQuickHandleButton: Bool { true }
+    private let helper = HandleChannelStrategy(typeCode: "telegram", hostHints: ["t.me", "telegram.me"])
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        helper.matches(raw, meta: meta)
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseAndNormalize(raw, meta: meta)
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseManualHandle(raw, meta: meta)
+    }
+}
+
+struct InstagramChannelStrategy: ContactChannelStrategy {
+    let typeCode = "instagram"
+    var supportsQuickHandleButton: Bool { true }
+    private let helper = HandleChannelStrategy(typeCode: "instagram", hostHints: ["instagram.com"])
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        helper.matches(raw, meta: meta)
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseAndNormalize(raw, meta: meta)
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseManualHandle(raw, meta: meta)
+    }
+}
+
+struct TikTokChannelStrategy: ContactChannelStrategy {
+    let typeCode = "tiktok"
+    var supportsQuickHandleButton: Bool { true }
+    private let helper = HandleChannelStrategy(typeCode: "tiktok", hostHints: ["tiktok.com"])
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let lower = raw.lowercased()
+        if lower.contains("vm.tiktok.com") || lower.contains("vt.tiktok.com") {
+            return .failure(.init(message: "Короткие ссылки TikTok не поддерживаются"))
+        }
+        return helper.parseAndNormalize(raw, meta: meta)
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseManualHandle(raw, meta: meta)
+    }
+}
+
+struct LinkedInChannelStrategy: ContactChannelStrategy {
+    let typeCode = "linkedin"
+    var supportsQuickHandleButton: Bool { true }
+    private let helper = HandleChannelStrategy(typeCode: "linkedin", hostHints: ["linkedin.com"])
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        helper.matches(raw, meta: meta)
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseAndNormalize(raw, meta: meta)
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseManualHandle(raw, meta: meta)
+    }
+}
+
+struct FacebookChannelStrategy: ContactChannelStrategy {
+    let typeCode = "facebook"
+    var supportsQuickHandleButton: Bool { true }
+    private let helper = HandleChannelStrategy(typeCode: "facebook", hostHints: ["facebook.com", "fb.com"])
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        helper.matches(raw, meta: meta)
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseAndNormalize(raw, meta: meta)
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        helper.parseManualHandle(raw, meta: meta)
+    }
+}
 
 struct ThreadsChannelStrategy: ContactChannelStrategy {
-    let typeCode="threads"; var supportsQuickHandleButton:Bool{true}
-    func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);if let c=URLComponents(string:v.contains("://") ? v:"https://\(v)"),let h=c.host?.lowercased(),["threads.net","www.threads.net","threads.com","www.threads.com"].contains(h),let seg=c.path.split(separator:"/").first{return.success(.init(typeCode:typeCode,value:String(seg).trimmingCharacters(in:CharacterSet(charactersIn:"@")).lowercased()))};guard let handle=ChannelValidation.handle(v)else{return.failure(.init(message:"Введите корректный хендл"))};return.success(.init(typeCode:typeCode,value:handle.lowercased()))}
-    func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{parseAndNormalize(raw,meta:meta)}
+    let typeCode = "threads"
+    var supportsQuickHandleButton: Bool { true }
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let trimmed = ChannelValidation.trim(raw)
+        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        if let components = URLComponents(string: candidate),
+           let host = components.host?.lowercased(),
+           ["threads.net", "www.threads.net", "threads.com", "www.threads.com"].contains(host),
+           let segment = components.path.split(separator: "/").first {
+            let handle = String(segment)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                .lowercased()
+            return .success(.init(typeCode: typeCode, value: handle))
+        }
+        guard let handle = ChannelValidation.handle(trimmed) else {
+            return .failure(.init(message: "Введите корректный хендл"))
+        }
+        return .success(.init(typeCode: typeCode, value: handle.lowercased()))
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        parseAndNormalize(raw, meta: meta)
+    }
 }
 
 struct WhatsAppChannelStrategy: ContactChannelStrategy {
-    let typeCode="whatsapp"
-    func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{
-        let value=ChannelValidation.trim(raw)
-        if let components=URLComponents(string:value.contains("://") ? value:"https://\(value)"),
-           let host=components.host?.lowercased(),
-           host=="wa.me" || host=="www.wa.me" || host=="api.whatsapp.com" {
-            let phone=host=="api.whatsapp.com"
-                ? components.queryItems?.first(where:{$0.name=="phone"})?.value ?? ""
+    let typeCode = "whatsapp"
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let value = ChannelValidation.trim(raw)
+        let candidate = value.contains("://") ? value : "https://\(value)"
+        if let components = URLComponents(string: candidate),
+           let host = components.host?.lowercased(),
+           host == "wa.me" || host == "www.wa.me" || host == "api.whatsapp.com" {
+            let phone = host == "api.whatsapp.com"
+                ? components.queryItems?.first(where: { $0.name == "phone" })?.value ?? ""
                 : components.path
-            let digits=phone.filter(\.isNumber)
-            if !digits.isEmpty{return .success(.init(typeCode:typeCode,value:digits))}
+            let digits = phone.filter(\.isNumber)
+            if !digits.isEmpty {
+                return .success(.init(typeCode: typeCode, value: digits))
+            }
         }
-        if let phone=Normalization.normalizePhone(value){return .success(.init(typeCode:typeCode,value:phone.digits))}
-        return .failure(.init(message:"Введите номер WhatsApp"))
+        if let phone = Normalization.normalizePhone(value) {
+            return .success(.init(typeCode: typeCode, value: phone.digits))
+        }
+        return .failure(.init(message: "Введите номер WhatsApp"))
     }
 }
 
 struct ViberChannelStrategy: ContactChannelStrategy {
-    let typeCode="viber"
-    func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);if v.lowercased().hasPrefix("viber://"),let c=URLComponents(string:v),let number=c.queryItems?.first(where:{$0.name=="number"})?.value,let p=Normalization.normalizePhone(number){return.success(.init(typeCode:typeCode,value:p.digits))};if let p=Normalization.normalizePhone(v){return.success(.init(typeCode:typeCode,value:p.digits))};return.failure(.init(message:"Введите номер Viber"))}
+    let typeCode = "viber"
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let trimmed = ChannelValidation.trim(raw)
+        if trimmed.lowercased().hasPrefix("viber://"),
+           let components = URLComponents(string: trimmed),
+           let number = components.queryItems?.first(where: { $0.name == "number" })?.value,
+           let phone = Normalization.normalizePhone(number) {
+            return .success(.init(typeCode: typeCode, value: phone.digits))
+        }
+        if let phone = Normalization.normalizePhone(trimmed) {
+            return .success(.init(typeCode: typeCode, value: phone.digits))
+        }
+        return .failure(.init(message: "Введите номер Viber"))
+    }
 }
 
 struct YouTubeChannelStrategy: ContactChannelStrategy {
-    let typeCode="youtube"; var supportsQuickHandleButton:Bool{true}
-    func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{
-        let value=ChannelValidation.trim(raw)
-        let lower=value.lowercased()
-        if lower.contains("youtube.com") || lower.contains("youtu.be") || lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("www.") {
-            let candidate=value.contains("://") ? value : "https://\(value)"
-            guard var components=URLComponents(string:candidate),let host=components.host?.lowercased(),
-                  host=="youtu.be" || host.hasSuffix(".youtube.com") || host=="youtube.com" else {
-                return .failure(.init(message:"Введите корректный YouTube URL"))
-            }
-            components.scheme=components.scheme?.lowercased()
-            components.host=host
-            guard let url=components.url else{return .failure(.init(message:"Введите корректный YouTube URL"))}
-            return .success(.init(typeCode:typeCode,value:url.absoluteString))
-        }
-        guard let handle=ChannelValidation.handle(value)else{return .failure(.init(message:"Введите корректный YouTube хендл"))}
-        return .success(.init(typeCode:typeCode,value:"https://www.youtube.com/@\(handle.lowercased())"))
+    let typeCode = "youtube"
+    var supportsQuickHandleButton: Bool { true }
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
     }
-    func parseManualHandle(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);guard let h=ChannelValidation.handle(v)else{return.failure(.init(message:"Введите корректный YouTube хендл"))};return.success(.init(typeCode:typeCode,value:"https://www.youtube.com/@\(h.lowercased())"))}
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let value = ChannelValidation.trim(raw)
+        let lower = value.lowercased()
+        let isURLShape = lower.contains("youtube.com")
+            || lower.contains("youtu.be")
+            || lower.hasPrefix("http://")
+            || lower.hasPrefix("https://")
+            || lower.hasPrefix("www.")
+        if isURLShape {
+            let candidate = value.contains("://") ? value : "https://\(value)"
+            guard var components = URLComponents(string: candidate),
+                  let host = components.host?.lowercased(),
+                  host == "youtu.be" || host.hasSuffix(".youtube.com") || host == "youtube.com" else {
+                return .failure(.init(message: "Введите корректный YouTube URL"))
+            }
+            components.scheme = components.scheme?.lowercased()
+            components.host = host
+            guard let url = components.url else {
+                return .failure(.init(message: "Введите корректный YouTube URL"))
+            }
+            return .success(.init(typeCode: typeCode, value: url.absoluteString))
+        }
+        guard let handle = ChannelValidation.handle(value) else {
+            return .failure(.init(message: "Введите корректный YouTube хендл"))
+        }
+        return .success(.init(typeCode: typeCode, value: "https://www.youtube.com/@\(handle.lowercased())"))
+    }
+
+    func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let trimmed = ChannelValidation.trim(raw)
+        guard let handle = ChannelValidation.handle(trimmed) else {
+            return .failure(.init(message: "Введите корректный YouTube хендл"))
+        }
+        return .success(.init(typeCode: typeCode, value: "https://www.youtube.com/@\(handle.lowercased())"))
+    }
 }
 
 struct GenericLinkChannelStrategy: ContactChannelStrategy {
-    let typeCode="link"
-    func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{guard let value=ChannelValidation.normalizedURL(raw)else{return.failure(.init(message:"Введите корректную ссылку"))};return.success(.init(typeCode:typeCode,value:value))}
-    func displayTitle(for channel:ContactChannel,meta:ContactChannelType)->String{guard let host=URL(string:channel.value)?.host?.lowercased()else{return meta.title};return host.replacingOccurrences(of:"^www\\.",with:"",options:.regularExpression)}
+    let typeCode = "link"
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        guard let value = ChannelValidation.normalizedURL(raw) else {
+            return .failure(.init(message: "Введите корректную ссылку"))
+        }
+        return .success(.init(typeCode: typeCode, value: value))
+    }
+
+    func displayTitle(for channel: ContactChannel, meta: ContactChannelType) -> String {
+        guard let host = URL(string: channel.value)?.host?.lowercased() else {
+            return meta.title
+        }
+        return host.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+    }
 }
 
 struct TemplateChannelStrategy: ContactChannelStrategy {
-    let typeCode:String
-    func matches(_ raw:String,meta:ContactChannelType)->Bool{parseAndNormalize(raw,meta:meta).isSuccess}
-    func parseAndNormalize(_ raw:String,meta:ContactChannelType)->Result<NormalizedChannelInput,ChannelValidationError>{let v=ChannelValidation.trim(raw);guard !v.isEmpty else{return.failure(.init(message:"Введите значение"))};if let regex=meta.matchRegex,!regex.isEmpty,let re=try?NSRegularExpression(pattern:regex),re.firstMatch(in:v,range:NSRange(v.startIndex...,in:v))==nil{return.failure(.init(message:"Введите корректное значение"))};return.success(.init(typeCode:typeCode,value:v))}
+    let typeCode: String
+
+    func matches(_ raw: String, meta: ContactChannelType) -> Bool {
+        parseAndNormalize(raw, meta: meta).isSuccess
+    }
+
+    func parseAndNormalize(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
+        let trimmed = ChannelValidation.trim(raw)
+        guard !trimmed.isEmpty else {
+            return .failure(.init(message: "Введите значение"))
+        }
+        if let regex = meta.matchRegex,
+           !regex.isEmpty,
+           let compiled = try? NSRegularExpression(pattern: regex),
+           compiled.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) == nil {
+            return .failure(.init(message: "Введите корректное значение"))
+        }
+        return .success(.init(typeCode: typeCode, value: trimmed))
+    }
+
     func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
         let lowercasedValue = channel.value.lowercased()
         if lowercasedValue.hasPrefix("http://") || lowercasedValue.hasPrefix("https://") {
@@ -299,74 +501,141 @@ enum ChannelRegistryDetection: Equatable {
 }
 
 final class ContactChannelRegistry {
-    private(set) var channelTypes:[ContactChannelType]=[]
-    private var strategies:[String: any ContactChannelStrategy]=[:]
+    private(set) var channelTypes: [ContactChannelType] = []
+    private var strategies: [String: any ContactChannelStrategy] = [:]
 
-    init(channelTypes:[ContactChannelType]=[]) { setChannelTypes(channelTypes) }
-    func setChannelTypes(_ types:[ContactChannelType]) {
-        channelTypes=types.filter(\.isActive).sorted{$0.sortOrder<$1.sortOrder}
-        strategies=["phone":PhoneChannelStrategy(),"email":EmailChannelStrategy(),"telegram":TelegramChannelStrategy(),"whatsapp":WhatsAppChannelStrategy(),"viber":ViberChannelStrategy(),"instagram":InstagramChannelStrategy(),"threads":ThreadsChannelStrategy(),"youtube":YouTubeChannelStrategy(),"tiktok":TikTokChannelStrategy(),"linkedin":LinkedInChannelStrategy(),"facebook":FacebookChannelStrategy(),"link":GenericLinkChannelStrategy()]
+    init(channelTypes: [ContactChannelType] = []) {
+        setChannelTypes(channelTypes)
     }
-    func meta(for code:String)->ContactChannelType?{channelTypes.first{$0.code==code}}
-    func strategy(for code:String)->any ContactChannelStrategy{
-        if let s=strategies[code]{return s}
-        return TemplateChannelStrategy(typeCode:code)
+
+    func setChannelTypes(_ types: [ContactChannelType]) {
+        channelTypes = types
+            .filter(\.isActive)
+            .sorted { $0.sortOrder < $1.sortOrder }
+        strategies = [
+            "phone": PhoneChannelStrategy(),
+            "email": EmailChannelStrategy(),
+            "telegram": TelegramChannelStrategy(),
+            "whatsapp": WhatsAppChannelStrategy(),
+            "viber": ViberChannelStrategy(),
+            "instagram": InstagramChannelStrategy(),
+            "threads": ThreadsChannelStrategy(),
+            "youtube": YouTubeChannelStrategy(),
+            "tiktok": TikTokChannelStrategy(),
+            "linkedin": LinkedInChannelStrategy(),
+            "facebook": FacebookChannelStrategy(),
+            "link": GenericLinkChannelStrategy()
+        ]
     }
-    func icon(for code:String)->String{meta(for:code)?.icon ?? "link"}
-    func evaluate(_ raw:String)->ChannelRegistryDetection{
-        let value=ChannelValidation.trim(raw)
-        guard !value.isEmpty else{return .error("Введите способ связи")}
-        let lower=value.lowercased()
+
+    func meta(for code: String) -> ContactChannelType? {
+        channelTypes.first { $0.code == code }
+    }
+
+    func strategy(for code: String) -> any ContactChannelStrategy {
+        if let strategy = strategies[code] {
+            return strategy
+        }
+        return TemplateChannelStrategy(typeCode: code)
+    }
+
+    func icon(for code: String) -> String {
+        meta(for: code)?.icon ?? "link"
+    }
+
+    func evaluate(_ raw: String) -> ChannelRegistryDetection {
+        let value = ChannelValidation.trim(raw)
+        guard !value.isEmpty else {
+            return .error("Введите способ связи")
+        }
+
+        let lower = value.lowercased()
         if lower.contains("vm.tiktok.com") || lower.contains("vt.tiktok.com") {
             return .error("Короткие ссылки TikTok не поддерживаются")
         }
-        if EmailChannelStrategy().matches(value,meta:meta(for:"email") ?? emptyMeta("email")) {
-            return parse(value,code:"email")
+
+        let isURLLike = value.contains("://") || value.hasPrefix("www.") || value.contains("/")
+        if !isURLLike, EmailChannelStrategy().matches(value, meta: meta(for: "email") ?? emptyMeta("email")) {
+            return parse(value, code: "email")
         }
 
-        let isURLLike=value.contains("://") || value.hasPrefix("www.") || value.contains("/")
         if isURLLike {
-            let host=URLComponents(string:value.contains("://") ? value:"https://\(value)")?.host?.lowercased() ?? ""
-            if host=="wa.me" || host=="www.wa.me" || host=="api.whatsapp.com" { return parse(value,code:"whatsapp") }
-            if lower.hasPrefix("viber://") { return parse(value,code:"viber") }
-            let recognized:[(String,[String])]=[
-                ("telegram",["t.me","telegram.me"]),
-                ("instagram",["instagram.com"]),
-                ("threads",["threads.net","threads.com"]),
-                ("youtube",["youtube.com","youtu.be"]),
-                ("tiktok",["tiktok.com"]),
-                ("linkedin",["linkedin.com"]),
-                ("facebook",["facebook.com","fb.com"])
-            ]
-            for (code,domains) in recognized where domains.contains(where:{host==$0 || host.hasSuffix(".\($0)")}) {
-                let result=parse(value,code:code)
-                if case .error = result, let link=meta(for:"link") { return self.result(value,strategy:GenericLinkChannelStrategy(),meta:link) }
-                return result
+            let candidate = value.contains("://") ? value : "https://\(value)"
+            let host = URLComponents(string: candidate)?.host?.lowercased() ?? ""
+            if host == "wa.me" || host == "www.wa.me" || host == "api.whatsapp.com" {
+                return parse(value, code: "whatsapp")
             }
-            return parse(value,code:"link")
+            if lower.hasPrefix("viber://") {
+                return parse(value, code: "viber")
+            }
+
+            let recognized: [(String, [String])] = [
+                ("telegram", ["t.me", "telegram.me"]),
+                ("instagram", ["instagram.com"]),
+                ("threads", ["threads.net", "threads.com"]),
+                ("youtube", ["youtube.com", "youtu.be"]),
+                ("tiktok", ["tiktok.com"]),
+                ("linkedin", ["linkedin.com"]),
+                ("facebook", ["facebook.com", "fb.com"])
+            ]
+            for (code, domains) in recognized where domains.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) {
+                let detected = parse(value, code: code)
+                if case .error = detected, let linkMeta = meta(for: "link") {
+                    return result(value, strategy: GenericLinkChannelStrategy(), meta: linkMeta)
+                }
+                return detected
+            }
+            return parse(value, code: "link")
         }
 
         if Normalization.normalizePhone(value) != nil {
-            return parse(value,code:"phone")
+            return parse(value, code: "phone")
         }
 
-        let quickCodes=["telegram","instagram","threads","youtube","tiktok","linkedin","facebook"]
+        let quickCodes = ["telegram", "instagram", "threads", "youtube", "tiktok", "linkedin", "facebook"]
         var choices = quickCodes
-        if !value.hasPrefix("@"), ChannelValidation.normalizedURL(value) != nil { choices.append("link") }
-        return .ambiguous(choices.filter { meta(for:$0) != nil })
+        if !value.hasPrefix("@"), ChannelValidation.normalizedURL(value) != nil {
+            choices.append("link")
+        }
+        return .ambiguous(choices.filter { meta(for: $0) != nil })
     }
-    private func parse(_ raw:String,code:String)->ChannelRegistryDetection {
-        guard let meta=meta(for:code) else { return .error("Неизвестный тип способа связи") }
-        return result(raw,strategy:strategy(for:code),meta:meta)
+
+    private func parse(_ raw: String, code: String) -> ChannelRegistryDetection {
+        guard let meta = meta(for: code) else {
+            return .error("Неизвестный тип способа связи")
+        }
+        return result(raw, strategy: strategy(for: code), meta: meta)
     }
-    private func emptyMeta(_ code:String)->ContactChannelType {
-        ContactChannelType(code:code,title:"",icon:"link",urlTemplate:"{value}",matchRegex:nil,sortOrder:0,isActive:true)
+
+    private func emptyMeta(_ code: String) -> ContactChannelType {
+        ContactChannelType(
+            code: code,
+            title: "",
+            icon: "link",
+            urlTemplate: "{value}",
+            matchRegex: nil,
+            sortOrder: 0,
+            isActive: true
+        )
     }
-    private func result(_ raw:String,strategy:any ContactChannelStrategy,meta:ContactChannelType)->ChannelRegistryDetection{
-        switch strategy.parseAndNormalize(raw,meta:meta){case.success(let input):return.channel(input);case.failure(let error):return.error(error.message)}
+
+    private func result(
+        _ raw: String,
+        strategy: any ContactChannelStrategy,
+        meta: ContactChannelType
+    ) -> ChannelRegistryDetection {
+        switch strategy.parseAndNormalize(raw, meta: meta) {
+        case .success(let input):
+            return .channel(input)
+        case .failure(let error):
+            return .error(error.message)
+        }
     }
 }
 
 private extension Result {
-    var isSuccess: Bool { if case .success = self { return true }; return false }
+    var isSuccess: Bool {
+        if case .success = self { return true }
+        return false
+    }
 }
