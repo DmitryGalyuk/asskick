@@ -247,10 +247,11 @@ private struct ContactDetailEditor: View {
         if let meta = store.channelRegistry.meta(for: channel.typeCode) {
             let strategy = store.channelRegistry.strategy(for: channel.typeCode)
             let url = strategy.openURL(for: channel, meta: meta)
+            let fallbackURL = strategy.fallbackOpenURL(for: channel, meta: meta)
             Group {
                 if let url {
                     Button {
-                        NSWorkspace.shared.open(url)
+                        openChannelURL(primary: url, fallback: fallbackURL)
                     } label: {
                         channelLabel(icon: meta.icon, title: strategy.displayTitle(for: channel, meta: meta), isPrimary: channel.isPrimary)
                     }
@@ -280,11 +281,12 @@ private struct ContactDetailEditor: View {
         if let meta = store.channelRegistry.meta(for: channel.typeCode) {
             let strategy = store.channelRegistry.strategy(for: channel.typeCode)
             let url = strategy.openURL(for: channel, meta: meta)
+            let fallbackURL = strategy.fallbackOpenURL(for: channel, meta: meta)
             let valueText = channelDetailValue(for: channel, strategy: strategy, meta: meta)
             HStack(spacing: 6) {
                 if let url {
                     Button {
-                        NSWorkspace.shared.open(url)
+                        openChannelURL(primary: url, fallback: fallbackURL)
                     } label: {
                         channelLabel(icon: meta.icon, title: valueText, isPrimary: channel.isPrimary)
                     }
@@ -355,16 +357,18 @@ private struct ContactDetailEditor: View {
             let channel = ContactChannel(contactId: contactId, typeCode: derived.typeCode, value: derived.value)
             let strategy = store.channelRegistry.strategy(for: derived.typeCode)
             if let url = strategy.openURL(for: channel, meta: meta) {
+                let fallbackURL = strategy.fallbackOpenURL(for: channel, meta: meta)
+                let copyURL = fallbackURL ?? url
                 Button {
-                    NSWorkspace.shared.open(url)
+                    openChannelURL(primary: url, fallback: fallbackURL)
                 } label: {
                     channelLabel(icon: meta.icon, title: derived.title)
                 }
                 .buttonStyle(.plain)
                 .help(url.absoluteString)
                 .contextMenu {
-                    Button("Открыть") { NSWorkspace.shared.open(url) }
-                    Button("Копировать ссылку") { copyToPasteboard(url.absoluteString) }
+                    Button("Открыть") { openChannelURL(primary: url, fallback: fallbackURL) }
+                    Button("Копировать ссылку") { copyToPasteboard(copyURL.absoluteString) }
                 }
             }
         }
@@ -489,11 +493,15 @@ private struct ContactDetailEditor: View {
     ) {
         switch action {
         case "open":
-            if let url = strategy.openURL(for: channel, meta: meta) { NSWorkspace.shared.open(url) }
+            if let url = strategy.openURL(for: channel, meta: meta) {
+                openChannelURL(primary: url, fallback: strategy.fallbackOpenURL(for: channel, meta: meta))
+            }
         case "copyValue":
             copyToPasteboard(strategy.copyValue(for: channel, meta: meta))
         case "copyURL":
-            if let url = strategy.openURL(for: channel, meta: meta) { copyToPasteboard(url.absoluteString) }
+            if let url = strategy.fallbackOpenURL(for: channel, meta: meta) ?? strategy.openURL(for: channel, meta: meta) {
+                copyToPasteboard(url.absoluteString)
+            }
         case "edit":
             channelInput = channel.value
             channelError = nil
@@ -508,6 +516,16 @@ private struct ContactDetailEditor: View {
             store.deleteChannel(channel)
         default:
             break
+        }
+    }
+
+    private func openChannelURL(primary: URL, fallback: URL?) {
+        if NSWorkspace.shared.urlForApplication(toOpen: primary) != nil {
+            NSWorkspace.shared.open(primary)
+        } else if let fallback {
+            NSWorkspace.shared.open(fallback)
+        } else {
+            NSWorkspace.shared.open(primary)
         }
     }
 

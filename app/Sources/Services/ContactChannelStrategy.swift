@@ -33,6 +33,7 @@ protocol ContactChannelStrategy {
     func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError>
     func displayTitle(for channel: ContactChannel, meta: ContactChannelType) -> String
     func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL?
+    func fallbackOpenURL(for channel: ContactChannel, meta: ContactChannelType) -> URL?
     func copyValue(for channel: ContactChannel, meta: ContactChannelType) -> String
     func commands(for channel: ContactChannel, meta: ContactChannelType) -> [ChannelCommand]
     func derivedChips(from channel: ContactChannel, existingTypeCodes: Set<String>) -> [DerivedChannelChip]
@@ -53,6 +54,7 @@ extension ContactChannelStrategy {
         }
         return URL(string: meta.urlTemplate.replacingOccurrences(of: "{value}", with: channel.value))
     }
+    func fallbackOpenURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? { nil }
     func commands(for channel: ContactChannel, meta: ContactChannelType) -> [ChannelCommand] {
         var commands = [
             ChannelCommand(id: "open", title: "Открыть", symbolName: "arrow.up.right", isDestructive: false),
@@ -60,7 +62,8 @@ extension ContactChannelStrategy {
             ChannelCommand(id: "edit", title: "Редактировать", symbolName: "pencil", isDestructive: false),
             ChannelCommand(id: "delete", title: "Удалить", symbolName: "trash", isDestructive: true)
         ]
-        if let url = openURL(for: channel, meta: meta), url.absoluteString != copyValue(for: channel, meta: meta) {
+        if let url = fallbackOpenURL(for: channel, meta: meta) ?? openURL(for: channel, meta: meta),
+           url.absoluteString != copyValue(for: channel, meta: meta) {
             commands.insert(
                 ChannelCommand(id: "copyURL", title: "Копировать ссылку", symbolName: "link", isDestructive: false),
                 at: 2
@@ -235,6 +238,47 @@ struct TelegramChannelStrategy: ContactChannelStrategy {
     func parseManualHandle(_ raw: String, meta: ContactChannelType) -> Result<NormalizedChannelInput, ChannelValidationError> {
         helper.parseManualHandle(raw, meta: meta)
     }
+
+    // Intentionally ignores meta.urlTemplate to prefer the native tg:// scheme with https:// fallback.
+    func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
+        let trimmed = ChannelValidation.trim(channel.value)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return URL(string: trimmed)
+        }
+        if trimmed.hasPrefix("+") || trimmed.allSatisfy(\.isNumber) {
+            let digits = trimmed.filter(\.isNumber)
+            guard !digits.isEmpty else { return nil }
+            return URL(string: "tg://resolve?phone=\(digits)")
+        }
+        guard let handle = ChannelValidation.handle(trimmed) else { return nil }
+        var components = URLComponents()
+        components.scheme = "tg"
+        components.host = "resolve"
+        components.queryItems = [URLQueryItem(name: "domain", value: handle)]
+        return components.url
+    }
+
+    func fallbackOpenURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
+        let trimmed = ChannelValidation.trim(channel.value)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return nil
+        }
+        if trimmed.hasPrefix("+") || trimmed.allSatisfy(\.isNumber) {
+            let digits = trimmed.filter(\.isNumber)
+            guard !digits.isEmpty else { return nil }
+            return URL(string: "https://t.me/+\(digits)")
+        }
+        guard let handle = ChannelValidation.handle(trimmed) else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "t.me"
+        components.path = "/\(handle)"
+        return components.url
+    }
 }
 
 struct InstagramChannelStrategy: ContactChannelStrategy {
@@ -370,6 +414,31 @@ struct WhatsAppChannelStrategy: ContactChannelStrategy {
         }
         return .failure(.init(message: "Введите номер WhatsApp"))
     }
+
+    // Intentionally ignores meta.urlTemplate to prefer the native whatsapp:// scheme with https:// fallback.
+    func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
+        let trimmed = ChannelValidation.trim(channel.value)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return URL(string: trimmed)
+        }
+        let digits = trimmed.filter(\.isNumber)
+        guard !digits.isEmpty else { return nil }
+        return URL(string: "whatsapp://send?phone=\(digits)")
+    }
+
+    func fallbackOpenURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
+        let trimmed = ChannelValidation.trim(channel.value)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return nil
+        }
+        let digits = trimmed.filter(\.isNumber)
+        guard !digits.isEmpty else { return nil }
+        return URL(string: "https://wa.me/\(digits)")
+    }
 }
 
 struct ViberChannelStrategy: ContactChannelStrategy {
@@ -391,6 +460,19 @@ struct ViberChannelStrategy: ContactChannelStrategy {
             return .success(.init(typeCode: typeCode, value: phone.digits))
         }
         return .failure(.init(message: "Введите номер Viber"))
+    }
+
+    // Intentionally ignores meta.urlTemplate to prefer the native viber:// scheme.
+    func openURL(for channel: ContactChannel, meta: ContactChannelType) -> URL? {
+        let trimmed = ChannelValidation.trim(channel.value)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return URL(string: trimmed)
+        }
+        let digits = trimmed.filter(\.isNumber)
+        guard !digits.isEmpty else { return nil }
+        return URL(string: "viber://chat?number=%2B\(digits)")
     }
 }
 

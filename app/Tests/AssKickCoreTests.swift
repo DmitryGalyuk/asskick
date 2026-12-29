@@ -1606,6 +1606,94 @@ final class AssKickCoreTests: XCTestCase {
         }
     }
 
+    func testMessengerDeepLinksAndFallbackURLs() throws {
+        let store = CRMStore(databaseManager: dbManager)
+        let registry = store.channelRegistry
+
+        let tgMeta = try XCTUnwrap(registry.meta(for: "telegram"))
+        let waMeta = try XCTUnwrap(registry.meta(for: "whatsapp"))
+        let viberMeta = try XCTUnwrap(registry.meta(for: "viber"))
+
+        let tgStrategy = registry.strategy(for: "telegram")
+        let waStrategy = registry.strategy(for: "whatsapp")
+        let viberStrategy = registry.strategy(for: "viber")
+
+        // Telegram handles
+        for value in ["ivan", "@ivan"] {
+            let channel = ContactChannel(contactId: 1, typeCode: "telegram", value: value)
+            XCTAssertEqual(tgStrategy.openURL(for: channel, meta: tgMeta)?.absoluteString, "tg://resolve?domain=ivan")
+            XCTAssertEqual(tgStrategy.fallbackOpenURL(for: channel, meta: tgMeta)?.absoluteString, "https://t.me/ivan")
+            XCTAssertTrue(tgStrategy.commands(for: channel, meta: tgMeta).contains(where: { $0.id == "copyURL" }))
+        }
+
+        // Telegram phones
+        for value in ["+48501234567", "48501234567"] {
+            let channel = ContactChannel(contactId: 1, typeCode: "telegram", value: value)
+            XCTAssertEqual(tgStrategy.openURL(for: channel, meta: tgMeta)?.absoluteString, "tg://resolve?phone=48501234567")
+            XCTAssertEqual(tgStrategy.fallbackOpenURL(for: channel, meta: tgMeta)?.absoluteString, "https://t.me/+48501234567")
+            XCTAssertTrue(tgStrategy.commands(for: channel, meta: tgMeta).contains(where: { $0.id == "copyURL" }))
+        }
+
+        // WhatsApp
+        for value in ["48501234567", "+48501234567"] {
+            let channel = ContactChannel(contactId: 1, typeCode: "whatsapp", value: value)
+            XCTAssertEqual(waStrategy.openURL(for: channel, meta: waMeta)?.absoluteString, "whatsapp://send?phone=48501234567")
+            XCTAssertEqual(waStrategy.fallbackOpenURL(for: channel, meta: waMeta)?.absoluteString, "https://wa.me/48501234567")
+            XCTAssertTrue(waStrategy.commands(for: channel, meta: waMeta).contains(where: { $0.id == "copyURL" }))
+        }
+
+        // Viber (exact %2B encoding)
+        for value in ["48501234567", "+48501234567"] {
+            let channel = ContactChannel(contactId: 1, typeCode: "viber", value: value)
+            XCTAssertEqual(viberStrategy.openURL(for: channel, meta: viberMeta)?.absoluteString, "viber://chat?number=%2B48501234567")
+            XCTAssertNil(viberStrategy.fallbackOpenURL(for: channel, meta: viberMeta))
+            XCTAssertTrue(viberStrategy.commands(for: channel, meta: viberMeta).contains(where: { $0.id == "copyURL" }))
+        }
+
+        // Legacy full URLs pass through openURL with nil fallback
+        let tgLegacy = ContactChannel(contactId: 1, typeCode: "telegram", value: "https://t.me/legacy_user")
+        XCTAssertEqual(tgStrategy.openURL(for: tgLegacy, meta: tgMeta)?.absoluteString, "https://t.me/legacy_user")
+        XCTAssertNil(tgStrategy.fallbackOpenURL(for: tgLegacy, meta: tgMeta))
+
+        let waLegacy = ContactChannel(contactId: 1, typeCode: "whatsapp", value: "https://wa.me/48501234567")
+        XCTAssertEqual(waStrategy.openURL(for: waLegacy, meta: waMeta)?.absoluteString, "https://wa.me/48501234567")
+        XCTAssertNil(waStrategy.fallbackOpenURL(for: waLegacy, meta: waMeta))
+
+        let viberLegacy = ContactChannel(contactId: 1, typeCode: "viber", value: "http://example.com/viber")
+        XCTAssertEqual(viberStrategy.openURL(for: viberLegacy, meta: viberMeta)?.absoluteString, "http://example.com/viber")
+        XCTAssertNil(viberStrategy.fallbackOpenURL(for: viberLegacy, meta: viberMeta))
+
+        // Empty / whitespace values return nil
+        for empty in ["", "   \n\t  "] {
+            let tgEmpty = ContactChannel(contactId: 1, typeCode: "telegram", value: empty)
+            XCTAssertNil(tgStrategy.openURL(for: tgEmpty, meta: tgMeta))
+            XCTAssertNil(tgStrategy.fallbackOpenURL(for: tgEmpty, meta: tgMeta))
+
+            let waEmpty = ContactChannel(contactId: 1, typeCode: "whatsapp", value: empty)
+            XCTAssertNil(waStrategy.openURL(for: waEmpty, meta: waMeta))
+            XCTAssertNil(waStrategy.fallbackOpenURL(for: waEmpty, meta: waMeta))
+
+            let viberEmpty = ContactChannel(contactId: 1, typeCode: "viber", value: empty)
+            XCTAssertNil(viberStrategy.openURL(for: viberEmpty, meta: viberMeta))
+            XCTAssertNil(viberStrategy.fallbackOpenURL(for: viberEmpty, meta: viberMeta))
+        }
+
+        // TemplateChannelStrategy remains unchanged with nil fallback
+        let customMeta = ContactChannelType(
+            code: "vk_custom",
+            title: "VK",
+            icon: "link",
+            urlTemplate: "https://example.com/u?id={value}",
+            matchRegex: nil,
+            sortOrder: 99,
+            isActive: true
+        )
+        let templateStrategy = registry.strategy(for: "vk_custom")
+        let customChannel = ContactChannel(contactId: 1, typeCode: "vk_custom", value: "user1")
+        XCTAssertEqual(templateStrategy.openURL(for: customChannel, meta: customMeta)?.absoluteString, "https://example.com/u?id=user1")
+        XCTAssertNil(templateStrategy.fallbackOpenURL(for: customChannel, meta: customMeta))
+    }
+
     func testPrimaryChannelSwitchingOrderingAndDeletePromotion() throws {
         let store = CRMStore(databaseManager: dbManager)
         let contact = try makeStoreContact("Тест Основной")
