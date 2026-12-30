@@ -4,6 +4,27 @@ import Observation
 
 struct PendingContactSelection {
     let contactId: Int64?
+    let listAnchorContactId: Int64?
+    let filterState: ContactListFilterState?
+    let openedFromSearch: Bool
+    let historyTargetIndex: Int?
+    let recordsHistory: Bool
+
+    init(
+        contactId: Int64?,
+        listAnchorContactId: Int64? = nil,
+        filterState: ContactListFilterState? = nil,
+        openedFromSearch: Bool = false,
+        historyTargetIndex: Int? = nil,
+        recordsHistory: Bool = true
+    ) {
+        self.contactId = contactId
+        self.listAnchorContactId = listAnchorContactId
+        self.filterState = filterState
+        self.openedFromSearch = openedFromSearch
+        self.historyTargetIndex = historyTargetIndex
+        self.recordsHistory = recordsHistory
+    }
 }
 
 @Observable
@@ -53,8 +74,22 @@ final class InspectorStore {
         pendingContactSelection != nil
     }
 
-    func requestContactSelection(_ contactId: Int64?) {
-        pendingContactSelection = PendingContactSelection(contactId: contactId)
+    func requestContactSelection(
+        _ contactId: Int64?,
+        listAnchorContactId: Int64? = nil,
+        filterState: ContactListFilterState? = nil,
+        openedFromSearch: Bool = false,
+        historyTargetIndex: Int? = nil,
+        recordsHistory: Bool = true
+    ) {
+        pendingContactSelection = PendingContactSelection(
+            contactId: contactId,
+            listAnchorContactId: listAnchorContactId,
+            filterState: filterState,
+            openedFromSearch: openedFromSearch,
+            historyTargetIndex: historyTargetIndex,
+            recordsHistory: recordsHistory
+        )
     }
 
     func takePendingContactSelection() -> PendingContactSelection? {

@@ -7,16 +7,12 @@ struct ContactsTableView: View {
     let onRequestNewContact: () -> Void
     var onRequestEditSmartList: ((SmartList) -> Void)? = nil
 
-    @State var searchText: String = ""
     @State private var filteredContacts: [ContactListItem]?
+    @State private var lastAppliedFilterRequest: ContactListFilterRequest?
+    @State private var lastHandledScrollToken: Int = 0
     @State private var relativeReferenceDate = Date()
     @State var cachedFilterOptions = ContactFilterOptionsCache()
     @State private var displayedContactSelection: Int64?
-    @State var locationFilter: FilterSelection<String> = .all
-    @State var relationshipFilter: FilterSelection<RelationshipLevel> = .all
-    @State var stageFilter: FilterSelection<ContactStage> = .all
-    @State var interestFilter: FilterSelection<InterestQuickFilter> = .all
-    @State var hideDoNotDisturb: Bool = false
     @State var saveAsSmartListDraft: SmartListDraftPayload? = nil
     @State var openFilterPopover: ContactFilterKind?
     @State var filterOrderWhilePopoverOpen: [ContactFilterKind]?
@@ -24,6 +20,31 @@ struct ContactsTableView: View {
     @State var eventTab: EventDetailTab = .participants
     @State var matchEventLocationOnly: Bool = true
     @State var showCompletedReminders: Bool = false
+
+    var searchText: String {
+        get { store.listSearchText }
+        nonmutating set { store.listSearchText = newValue }
+    }
+    var locationFilter: FilterSelection<String> {
+        get { store.locationFilter }
+        nonmutating set { store.locationFilter = newValue }
+    }
+    var relationshipFilter: FilterSelection<RelationshipLevel> {
+        get { store.relationshipFilter }
+        nonmutating set { store.relationshipFilter = newValue }
+    }
+    var stageFilter: FilterSelection<ContactStage> {
+        get { store.stageFilter }
+        nonmutating set { store.stageFilter = newValue }
+    }
+    var interestFilter: FilterSelection<InterestQuickFilter> {
+        get { store.interestFilter }
+        nonmutating set { store.interestFilter = newValue }
+    }
+    var hideDoNotDisturb: Bool {
+        get { store.hideDoNotDisturb }
+        nonmutating set { store.hideDoNotDisturb = newValue }
+    }
 
     var body: some View {
         Group {
@@ -64,90 +85,129 @@ struct ContactsTableView: View {
     // MARK: - Contacts List Mode
 
     private var contactsListView: some View {
-        VStack(spacing: 0) {
-            filterHeader
-            Divider()
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                filterHeader
+                Divider()
 
-            if case .smartList(let listId) = store.sidebarSelection,
-               let sqlError = store.smartListErrorsById[listId] {
-                ContentUnavailableView {
-                    Label("Ошибка в SQL-запросе списка", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(sqlError)
-                } actions: {
-                    if let smartList = store.smartLists.first(where: { $0.id == listId }) {
-                        Button("Редактировать запрос") {
-                            onRequestEditSmartList?(smartList)
-                        }
-                    }
-                }
-            } else {
-                if let filteredContacts, filteredContacts.isEmpty {
+                if case .smartList(let listId) = store.sidebarSelection,
+                   let sqlError = store.smartListErrorsById[listId] {
                     ContentUnavailableView {
-                        Label("Контакты не найдены", systemImage: "person.slash")
+                        Label("Ошибка в SQL-запросе списка", systemImage: "exclamationmark.triangle")
                     } description: {
-                        Text("Измените фильтры, строку поиска или добавьте новый контакт.")
+                        Text(sqlError)
                     } actions: {
-                        Button("Новый контакт") {
-                            onRequestNewContact()
-                        }
-                        if hasActiveFilters {
-                            Button("Сбросить фильтры") {
-                                resetFilters()
+                        if let smartList = store.smartLists.first(where: { $0.id == listId }) {
+                            Button("Редактировать запрос") {
+                                onRequestEditSmartList?(smartList)
                             }
                         }
                     }
-                } else if let filteredContacts {
-                    List(filteredContacts, selection: $displayedContactSelection) { contact in
-                        contactRow(contact: contact)
-                            .tag(contact.id)
-                            .draggable("asskick-contact:\(contact.id)") {
-                                Text(contact.displayName)
-                                    .font(.callout.weight(.medium))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                            }
-                    }
-                    .listStyle(.inset)
                 } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if let filteredContacts, filteredContacts.isEmpty {
+                        ContentUnavailableView {
+                            Label("Контакты не найдены", systemImage: "person.slash")
+                        } description: {
+                            Text("Измените фильтры, строку поиска или добавьте новый контакт.")
+                        } actions: {
+                            Button("Новый контакт") {
+                                onRequestNewContact()
+                            }
+                            if hasActiveFilters {
+                                Button("Сбросить фильтры") {
+                                    resetFilters()
+                                }
+                            }
+                        }
+                    } else if let filteredContacts {
+                        List(filteredContacts, selection: $displayedContactSelection) { contact in
+                            let isDimmedAnchor = store.isListAnchorDetached && store.listAnchorContactId == contact.id
+                            contactRow(contact: contact)
+                                .id(contact.id)
+                                .tag(contact.id)
+                                .listRowBackground(
+                                    isDimmedAnchor
+                                        ? RoundedRectangle(cornerRadius: 6)
+                                            .fill(Color.accentColor.opacity(0.16))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 6)
+                                                    .strokeBorder(Color.accentColor.opacity(0.28), lineWidth: 1)
+                                            )
+                                            .padding(.horizontal, 4)
+                                        : nil
+                                )
+                                .contentShape(Rectangle())
+                                .simultaneousGesture(
+                                    TapGesture().onEnded {
+                                        if store.listAnchorContactId == contact.id &&
+                                            (store.isListAnchorDetached || store.isViewingSearchResult) {
+                                            store.selectContact(contact.id)
+                                        }
+                                    }
+                                )
+                                .draggable("asskick-contact:\(contact.id)") {
+                                    Text(contact.displayName)
+                                        .font(.callout.weight(.medium))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                                }
+                        }
+                        .listStyle(.inset)
+                    } else {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
-        }
-        .task(id: contactFilterRequest) {
-            await updateFilteredContacts()
-        }
-        .onAppear {
-            displayedContactSelection = inspectorStore.selectedContactId
-            refreshFilterOptionsCacheIfNeeded()
-        }
-        .onChange(of: store.contactListRevision) { _, _ in
-            refreshFilterOptionsCacheIfNeeded()
-        }
-        .onChange(of: displayedContactSelection) { _, selection in
-            store.selectContact(selection)
-        }
-        .onChange(of: inspectorStore.selectedContactId) { _, selection in
-            displayedContactSelection = selection
-        }
-        .onChange(of: inspectorStore.isContactSelectionPending) { _, isPending in
-            if !isPending {
-                displayedContactSelection = inspectorStore.selectedContactId
+            .task(id: contactFilterRequest) {
+                await updateFilteredContacts()
             }
-        }
-        .onChange(of: contactFilterRequest) { oldRequest, newRequest in
-            guard oldRequest.sidebarSelection != newRequest.sidebarSelection ||
-                    oldRequest.searchText != newRequest.searchText ||
-                    oldRequest.locationFilter != newRequest.locationFilter ||
-                    oldRequest.relationshipFilter != newRequest.relationshipFilter ||
-                    oldRequest.stageFilter != newRequest.stageFilter ||
-                    oldRequest.interestFilter != newRequest.interestFilter ||
-                    oldRequest.hideDoNotDisturb != newRequest.hideDoNotDisturb else {
-                return
+            .onAppear {
+                syncDisplayedContactSelection()
+                refreshFilterOptionsCacheIfNeeded()
+                performPendingScrollIfNeeded(using: proxy)
             }
-            store.contactListQueryDidChange()
+            .onChange(of: store.listScrollRequest) { _, _ in
+                performPendingScrollIfNeeded(using: proxy)
+            }
+            .onChange(of: lastAppliedFilterRequest) { _, _ in
+                performPendingScrollIfNeeded(using: proxy)
+            }
+            .onChange(of: store.contactListRevision) { _, _ in
+                refreshFilterOptionsCacheIfNeeded()
+            }
+            .onChange(of: displayedContactSelection) { _, selection in
+                if selection == nil && store.isListAnchorDetached {
+                    return
+                }
+                if selection != store.listAnchorContactId || (selection != nil && store.isListAnchorDetached) {
+                    store.selectContact(selection)
+                }
+            }
+            .onChange(of: store.listAnchorContactId) { _, _ in
+                syncDisplayedContactSelection()
+            }
+            .onChange(of: store.isListAnchorDetached) { _, _ in
+                syncDisplayedContactSelection()
+            }
+            .onChange(of: inspectorStore.isContactSelectionPending) { _, isPending in
+                if !isPending {
+                    syncDisplayedContactSelection()
+                }
+            }
+            .onChange(of: contactFilterRequest) { oldRequest, newRequest in
+                guard oldRequest.sidebarSelection != newRequest.sidebarSelection ||
+                        oldRequest.searchText != newRequest.searchText ||
+                        oldRequest.locationFilter != newRequest.locationFilter ||
+                        oldRequest.relationshipFilter != newRequest.relationshipFilter ||
+                        oldRequest.stageFilter != newRequest.stageFilter ||
+                        oldRequest.interestFilter != newRequest.interestFilter ||
+                        oldRequest.hideDoNotDisturb != newRequest.hideDoNotDisturb else {
+                    return
+                }
+                store.contactListQueryDidChange()
+            }
         }
     }
 
@@ -212,6 +272,32 @@ struct ContactsTableView: View {
         .padding(.vertical, 3)
     }
 
+    private func performPendingScrollIfNeeded(using proxy: ScrollViewProxy) {
+        guard let request = store.listScrollRequest,
+              request.token > lastHandledScrollToken,
+              let filteredContacts else {
+            return
+        }
+        // Wait for the refreshed filtered list if a filter/sidebar transition is still in flight.
+        guard lastAppliedFilterRequest == contactFilterRequest else {
+            return
+        }
+        lastHandledScrollToken = request.token
+        guard filteredContacts.contains(where: { $0.id == request.contactId }) else {
+            return
+        }
+        DispatchQueue.main.async {
+            proxy.scrollTo(request.contactId, anchor: .center)
+        }
+    }
+
+    private func syncDisplayedContactSelection() {
+        let targetSelection = store.isListAnchorDetached ? nil : store.listAnchorContactId
+        if displayedContactSelection != targetSelection {
+            displayedContactSelection = targetSelection
+        }
+    }
+
     private var contactFilterRequest: ContactListFilterRequest {
         let smartListIDs: Set<Int64>
         if case .smartList(let listID) = store.sidebarSelection {
@@ -258,6 +344,7 @@ struct ContactsTableView: View {
         withTransaction(Transaction(animation: nil)) {
             relativeReferenceDate = Date()
             filteredContacts = result
+            lastAppliedFilterRequest = request
         }
     }
 

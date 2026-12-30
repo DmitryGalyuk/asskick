@@ -94,6 +94,8 @@ extension CRMStore {
             refreshContactListItem(contactId: suggestion.contactIdB)
             if selectedContactId == suggestion.contactIdB {
                 selectContact(suggestion.contactIdA)
+            } else {
+                clearStaleListAnchorIfNeeded(deletedContactId: suggestion.contactIdB)
             }
             inspectorStore.reloadSelectedContact()
         } catch {

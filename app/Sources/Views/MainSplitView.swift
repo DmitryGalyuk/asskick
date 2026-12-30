@@ -94,6 +94,26 @@ struct MainSplitView: View {
             }
         }
         .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button {
+                    store.goBack()
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .disabled(!store.canGoBack)
+                .help("Назад")
+                .accessibilityLabel("Назад")
+
+                Button {
+                    store.goForward()
+                } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .disabled(!store.canGoForward)
+                .help("Вперёд")
+                .accessibilityLabel("Вперёд")
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     isShowingNewContact = true

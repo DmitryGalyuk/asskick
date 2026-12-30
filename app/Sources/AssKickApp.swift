@@ -75,6 +75,17 @@ struct AssKickApp: App {
             .frame(minWidth: 1020, minHeight: 660)
         }
         .commands {
+            CommandMenu("Navigate") {
+                Button("Back") {
+                    store.goBack()
+                }
+                .disabled(!store.canGoBack)
+
+                Button("Forward") {
+                    store.goForward()
+                }
+                .disabled(!store.canGoForward)
+            }
             CommandMenu("Database") {
                 if isDevMode {
                     Button("Mode: DEV (background tasks disabled)") {}

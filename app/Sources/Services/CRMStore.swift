@@ -2,16 +2,6 @@ import Foundation
 import GRDB
 import Observation
 
-/// Navigation target selected in the left sidebar.
-enum SidebarSelection: Hashable, Sendable {
-    case todayTasks
-    case upcomingBirthdays
-    case mergeSuggestions
-    case event(Int64)
-    case allContacts
-    case smartList(Int64)
-}
-
 /// Reactive application store backed by GRDB `ValueObservation`.
 @Observable
 final class CRMStore {
@@ -27,23 +17,85 @@ final class CRMStore {
         didSet {
             guard sidebarSelection != oldValue else { return }
             flushPendingListRefreshIfNeeded()
+            if !isRestoringNavigationSnapshot {
+                recordCurrentNavigationSnapshot(openedFromSearch: false)
+            }
+        }
+    }
+    var listSearchText: String = ""
+    var locationFilter: FilterSelection<String> = .all {
+        didSet {
+            guard locationFilter != oldValue else { return }
+            flushPendingListRefreshIfNeeded()
+            if !isRestoringNavigationSnapshot {
+                recordCurrentNavigationSnapshot(openedFromSearch: false)
+            }
+        }
+    }
+    var relationshipFilter: FilterSelection<RelationshipLevel> = .all {
+        didSet {
+            guard relationshipFilter != oldValue else { return }
+            flushPendingListRefreshIfNeeded()
+            if !isRestoringNavigationSnapshot {
+                recordCurrentNavigationSnapshot(openedFromSearch: false)
+            }
+        }
+    }
+    var stageFilter: FilterSelection<ContactStage> = .all {
+        didSet {
+            guard stageFilter != oldValue else { return }
+            flushPendingListRefreshIfNeeded()
+            if !isRestoringNavigationSnapshot {
+                recordCurrentNavigationSnapshot(openedFromSearch: false)
+            }
+        }
+    }
+    var interestFilter: FilterSelection<InterestQuickFilter> = .all {
+        didSet {
+            guard interestFilter != oldValue else { return }
+            flushPendingListRefreshIfNeeded()
+            if !isRestoringNavigationSnapshot {
+                recordCurrentNavigationSnapshot(openedFromSearch: false)
+            }
+        }
+    }
+    var hideDoNotDisturb: Bool = false {
+        didSet {
+            guard hideDoNotDisturb != oldValue else { return }
+            flushPendingListRefreshIfNeeded()
+            if !isRestoringNavigationSnapshot {
+                recordCurrentNavigationSnapshot(openedFromSearch: false)
+            }
         }
     }
     var sortOption: ContactSortOption {
         didSet {
             guard sortOption != oldValue else { return }
-            sortAscending = sortOption.defaultAscending
-            UserDefaults.standard.set(sortOption.rawValue, forKey: Self.sortOptionDefaultsKey)
+            if !isRestoringNavigationSnapshot {
+                sortAscending = sortOption.defaultAscending
+                UserDefaults.standard.set(sortOption.rawValue, forKey: Self.sortOptionDefaultsKey)
+            }
             flushPendingListRefreshIfNeeded()
         }
     }
     var sortAscending: Bool {
         didSet {
             guard sortAscending != oldValue else { return }
-            UserDefaults.standard.set(sortAscending, forKey: Self.sortAscendingDefaultsKey)
+            if !isRestoringNavigationSnapshot {
+                UserDefaults.standard.set(sortAscending, forKey: Self.sortAscendingDefaultsKey)
+            }
             flushPendingListRefreshIfNeeded()
         }
     }
+
+    /// Row anchored and highlighted in the filtered contact list (decoupled from the inspector).
+    var listAnchorContactId: Int64?
+    /// Bounded Back/Forward navigation history stack.
+    var navigationHistory = NavigationHistory()
+    /// One-shot request to scroll the contact list to an anchored row on Back/Forward.
+    var listScrollRequest: ListScrollRequest?
+    @ObservationIgnored var nextListScrollRequestToken: Int = 0
+    @ObservationIgnored var isRestoringNavigationSnapshot = false
 
     private(set) var allContacts: [ContactListItem] = []
     private(set) var contactListRevision = 0
@@ -92,6 +144,7 @@ final class CRMStore {
             self.lastErrorMessage = error.localizedDescription
         }
         startMainObservation()
+        recordCurrentNavigationSnapshot(openedFromSearch: false)
     }
 
     static func sortedContacts(
@@ -172,10 +225,6 @@ final class CRMStore {
 
     // MARK: - Derived Lookups
 
-    var selectedContactId: Int64? {
-        inspectorStore.selectedContactId
-    }
-
     func contactListItem(id: Int64) -> ContactListItem? {
         allContacts.first { $0.id == id }
     }
@@ -184,35 +233,6 @@ final class CRMStore {
         let endOfToday = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: Date()) ?? Date()
         let cutoff = Int64(endOfToday.timeIntervalSince1970)
         return reminders.filter { !$0.isDone && $0.dueAt <= cutoff }.count
-    }
-
-    // MARK: - Selection & Detail Observation
-
-    func selectContact(_ id: Int64?) {
-        guard selectedContactId != id else { return }
-        guard !inspectorStore.hasUnsavedContactChanges else {
-            inspectorStore.requestContactSelection(id)
-            return
-        }
-        inspectorStore.selectContact(id)
-    }
-
-    @discardableResult
-    func completePendingContactSelection(
-        saveChanges: Bool = false,
-        contact: Contact? = nil
-    ) -> Bool {
-        guard let request = inspectorStore.takePendingContactSelection() else { return false }
-        if saveChanges {
-            guard let contact, updateContact(contact) else { return false }
-        }
-        inspectorStore.hasUnsavedContactChanges = false
-        inspectorStore.selectContact(request.contactId)
-        return true
-    }
-
-    func cancelPendingContactSelection() {
-        inspectorStore.cancelPendingContactSelection()
     }
 
     private func startMainObservation() {
@@ -412,16 +432,4 @@ final class CRMStore {
         }
     }
 
-}
-
-private struct MainSnapshot {
-    let channelsByContactId: [Int64: [ContactChannel]]
-    let events: [Event]
-    let participantsByEventId: [Int64: [EventParticipant]]
-    let reminders: [Reminder]
-    let pendingSuggestions: [MergeSuggestion]
-    let touchesTodayCount: Int
-    let smartLists: [SmartList]
-    let smartListContactIDsById: [Int64: [Int64]]
-    let smartListErrorsById: [Int64: String]
 }

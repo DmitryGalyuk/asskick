@@ -9,7 +9,7 @@ extension ContactsTableView {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("Поиск по имени, нику, телефону, досье или чатам (FTS5)...", text: $searchText)
+                    TextField("Поиск по имени, нику, телефону, досье или чатам (FTS5)...", text: Bindable(store).listSearchText)
                         .textFieldStyle(.plain)
                     if !searchText.isEmpty {
                         Button {
@@ -244,7 +244,7 @@ extension ContactsTableView {
             QuickFilterChip(
                 title: "Город",
                 label: selectionLabel(locationFilter, title: "Город", options: options),
-                selection: $locationFilter,
+                selection: Bindable(store).locationFilter,
                 options: options,
                 isActive: locationFilter != .all,
                 isPopoverPresented: popoverBinding(for: .location)
@@ -254,7 +254,7 @@ extension ContactsTableView {
             QuickFilterChip(
                 title: "Глубина отношений",
                 label: selectionLabel(relationshipFilter, title: "Глубина", options: options),
-                selection: $relationshipFilter,
+                selection: Bindable(store).relationshipFilter,
                 options: options,
                 isActive: relationshipFilter != .all,
                 isPopoverPresented: popoverBinding(for: .relationship)
@@ -264,7 +264,7 @@ extension ContactsTableView {
             QuickFilterChip(
                 title: "Этап",
                 label: selectionLabel(stageFilter, title: "Этап", options: options),
-                selection: $stageFilter,
+                selection: Bindable(store).stageFilter,
                 options: options,
                 isActive: stageFilter != .all,
                 isPopoverPresented: popoverBinding(for: .stage)
@@ -274,13 +274,13 @@ extension ContactsTableView {
             QuickFilterChip(
                 title: "Интерес",
                 label: selectionLabel(interestFilter, title: "Интерес", options: options),
-                selection: $interestFilter,
+                selection: Bindable(store).interestFilter,
                 options: options,
                 isActive: interestFilter != .all,
                 isPopoverPresented: popoverBinding(for: .interest)
             )
         case .doNotDisturb:
-            Toggle("Скрыть сложные", isOn: $hideDoNotDisturb)
+            Toggle("Скрыть сложные", isOn: Bindable(store).hideDoNotDisturb)
                 .toggleStyle(.checkbox)
                 .font(.caption.weight(hideDoNotDisturb ? .semibold : .regular))
                 .padding(.horizontal, 8)
