@@ -1,10 +1,8 @@
 import Foundation
 
 /// Isolated snapshot of the active contact list filters and sort state.
-/// Task 034 can remove `searchText` here without changing history traversal logic.
 struct ContactListFilterState: Equatable, Hashable, Sendable {
     var sidebarSelection: SidebarSelection
-    var searchText: String
     var locationFilter: FilterSelection<String>
     var relationshipFilter: FilterSelection<RelationshipLevel>
     var stageFilter: FilterSelection<ContactStage>
@@ -15,7 +13,6 @@ struct ContactListFilterState: Equatable, Hashable, Sendable {
 
     static let `default` = ContactListFilterState(
         sidebarSelection: .allContacts,
-        searchText: "",
         locationFilter: .all,
         relationshipFilter: .all,
         stageFilter: .all,

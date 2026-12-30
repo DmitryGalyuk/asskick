@@ -101,7 +101,6 @@ final class NavigationHistoryTests: XCTestCase {
         let store = CRMStore(databaseManager: dbManager)
 
         store.stageFilter = .subset([.value(.warming)])
-        store.listSearchText = "anc"
         store.selectContact(anchorId)
 
         let filterBefore = store.listFilterState

@@ -21,10 +21,6 @@ struct ContactsTableView: View {
     @State var matchEventLocationOnly: Bool = true
     @State var showCompletedReminders: Bool = false
 
-    var searchText: String {
-        get { store.listSearchText }
-        nonmutating set { store.listSearchText = newValue }
-    }
     var locationFilter: FilterSelection<String> {
         get { store.locationFilter }
         nonmutating set { store.locationFilter = newValue }
@@ -198,7 +194,6 @@ struct ContactsTableView: View {
             }
             .onChange(of: contactFilterRequest) { oldRequest, newRequest in
                 guard oldRequest.sidebarSelection != newRequest.sidebarSelection ||
-                        oldRequest.searchText != newRequest.searchText ||
                         oldRequest.locationFilter != newRequest.locationFilter ||
                         oldRequest.relationshipFilter != newRequest.relationshipFilter ||
                         oldRequest.stageFilter != newRequest.stageFilter ||
@@ -308,7 +303,6 @@ struct ContactsTableView: View {
         return ContactListFilterRequest(
             revision: store.contactListRevision,
             sidebarSelection: store.sidebarSelection,
-            searchText: searchText,
             locationFilter: locationFilter,
             relationshipFilter: relationshipFilter,
             stageFilter: stageFilter,

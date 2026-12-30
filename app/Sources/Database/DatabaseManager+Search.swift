@@ -1,6 +1,12 @@
 import Foundation
 import GRDB
 
+struct GlobalSearchResult: Identifiable, Equatable, Sendable {
+    let id: Int64
+    let displayName: String
+    let secondaryIdentifier: String?
+}
+
 extension DatabaseManager {
     // MARK: - FTS5 Search Index Synchronization
 
@@ -159,28 +165,111 @@ extension DatabaseManager {
 
     /// Searches `search_index` (`FTS5`) and returns matching unique `contact_id` values.
     func searchContactIDs(query: String, in db: Database) throws -> [Int64] {
-        let rawTokens = query
+        let tokens = query
             .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet.punctuationCharacters))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !rawTokens.isEmpty else {
+        guard !tokens.isEmpty else {
             return []
         }
 
-        let ftsGroups = rawTokens.map { token -> String in
-            let terms = Set(SearchNormalizer.indexableText(from: token).split(separator: " ").map(String.init))
-                .filter { !$0.isEmpty }
-                .map { "\"\($0.replacingOccurrences(of: "\"", with: ""))*\"" }
-            if terms.count <= 1 {
-                return terms.first ?? "\"\(token.replacingOccurrences(of: "\"", with: ""))*\""
-            }
-            return "(" + terms.joined(separator: " OR ") + ")"
+        let ftsGroups = tokens.compactMap { token -> String? in
+            let terms = Set(SearchNormalizer.indexableText(from: token).split(whereSeparator: \.isWhitespace).map(String.init))
+                .filter { term in
+                    term.contains(where: { $0.isLetter || $0.isNumber })
+                }
+            guard !terms.isEmpty else { return nil }
+            let prefixTerms = terms.map { term in
+                    let escapedTerm = term.replacingOccurrences(of: "\"", with: "\"\"")
+                    return "\"\(escapedTerm)\"*"
+                }
+            return "(" + prefixTerms.joined(separator: " OR ") + ")"
         }
+        guard !ftsGroups.isEmpty else { return [] }
         let ftsQuery = ftsGroups.joined(separator: " AND ")
         return try Int64.fetchAll(
             db,
             sql: "SELECT DISTINCT contact_id FROM search_index WHERE search_index MATCH ?",
             arguments: [ftsQuery]
         )
+    }
+
+    /// Searches all contacts independently of the active list filters.
+    func searchGlobalContacts(
+        query: String,
+        limit: Int = 30,
+        cachedContacts: [ContactListItem],
+        cachedChannels: [Int64: [ContactChannel]],
+        in db: Database
+    ) throws -> [GlobalSearchResult] {
+        let queryTokens = SearchNormalizer.queryTokens(from: query)
+        guard !queryTokens.isEmpty else { return [] }
+
+        let ftsMatches = Set(try searchContactIDs(query: query, in: db))
+        let matchedContacts = cachedContacts.filter { contact in
+            ftsMatches.contains(contact.id) ||
+                matchesCachedSearchText(
+                    contact,
+                    channels: cachedChannels[contact.id] ?? [],
+                    queryTokens: queryTokens
+                )
+        }
+        let rankedContacts = matchedContacts.map { contact in
+            (contact: contact, rank: nameMatchRank(contact.displayName, queryTokens: queryTokens))
+        }.sorted { lhs, rhs in
+            if lhs.rank != rhs.rank {
+                return lhs.rank < rhs.rank
+            }
+            let nameOrder = lhs.contact.displayName.localizedCaseInsensitiveCompare(rhs.contact.displayName)
+            return nameOrder == .orderedSame
+                ? lhs.contact.id < rhs.contact.id
+                : nameOrder == .orderedAscending
+        }
+
+        return rankedContacts.prefix(max(0, min(limit, 30))).map { ranked in
+            let item = ranked.contact
+            let contactId = item.id
+            let channels = cachedChannels[contactId] ?? []
+            let phone = channels.first(where: { $0.typeCode == "phone" && $0.isPrimary })?.value
+                ?? channels.first(where: { $0.typeCode == "phone" })?.value
+            let handle = channels.first(where: { $0.isPrimary && $0.typeCode != "phone" })?.value
+                ?? channels.first(where: { $0.typeCode != "phone" })?.value
+            let secondary = phone
+                ?? handle
+                ?? Normalization.nilIfBlank(item.city)
+            return GlobalSearchResult(
+                id: contactId,
+                displayName: item.displayName,
+                secondaryIdentifier: secondary
+            )
+        }
+    }
+
+    private func matchesCachedSearchText(
+        _ contact: ContactListItem,
+        channels: [ContactChannel],
+        queryTokens: [String]
+    ) -> Bool {
+        if queryTokens.allSatisfy({ contact.searchBlob.contains($0) }) {
+            return true
+        }
+        guard !channels.isEmpty else { return false }
+        let channelText = SearchNormalizer.indexableText(
+            from: channels.map(\.value).joined(separator: " ")
+        )
+        return queryTokens.allSatisfy { contact.searchBlob.contains($0) || channelText.contains($0) }
+    }
+
+    private func nameMatchRank(_ name: String, queryTokens: [String]) -> Int {
+        let nameTokens = SearchNormalizer.indexableText(from: name)
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        let ranks = queryTokens.map { queryToken in
+            if nameTokens.contains(queryToken) { return 0 }
+            if nameTokens.contains(where: { $0.hasPrefix(queryToken) }) { return 1 }
+            if nameTokens.contains(where: { $0.contains(queryToken) }) { return 2 }
+            return 3
+        }
+        return ranks.max() ?? 3
     }
 }

@@ -18,7 +18,6 @@ extension CRMStore {
     var listFilterState: ContactListFilterState {
         ContactListFilterState(
             sidebarSelection: sidebarSelection,
-            searchText: listSearchText,
             locationFilter: locationFilter,
             relationshipFilter: relationshipFilter,
             stageFilter: stageFilter,
@@ -233,9 +232,6 @@ extension CRMStore {
         defer { isRestoringNavigationSnapshot = false }
         if sidebarSelection != target.sidebarSelection {
             sidebarSelection = target.sidebarSelection
-        }
-        if listSearchText != target.searchText {
-            listSearchText = target.searchText
         }
         if locationFilter != target.locationFilter {
             locationFilter = target.locationFilter

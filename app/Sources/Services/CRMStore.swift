@@ -22,7 +22,7 @@ final class CRMStore {
             }
         }
     }
-    var listSearchText: String = ""
+    var isGlobalSearchPresented: Bool = false
     var locationFilter: FilterSelection<String> = .all {
         didSet {
             guard locationFilter != oldValue else { return }
@@ -145,6 +145,20 @@ final class CRMStore {
         }
         startMainObservation()
         recordCurrentNavigationSnapshot(openedFromSearch: false)
+    }
+
+    func searchGlobalContacts(query: String, limit: Int = 30) throws -> [GlobalSearchResult] {
+        let cachedContacts = allContacts
+        let cachedChannels = channelsByContactId
+        return try databaseManager.dbWriter.read { db in
+            try databaseManager.searchGlobalContacts(
+                query: query,
+                limit: limit,
+                cachedContacts: cachedContacts,
+                cachedChannels: cachedChannels,
+                in: db
+            )
+        }
     }
 
     static func sortedContacts(

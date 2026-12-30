@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Root three-column macOS CRM workspace.
@@ -9,6 +10,7 @@ struct MainSplitView: View {
     let isDevMode: Bool
     let disableBackgroundTasks: Bool
 
+    @State private var globalSearchState = GlobalSearchState()
     @State private var isShowingNewContact = false
     @State private var isShowingNewEvent = false
     @State private var isShowingNewSmartList = false
@@ -18,6 +20,8 @@ struct MainSplitView: View {
     @State private var targetedEventId: Int64?
     @State private var dropBannerText: String?
     @State private var eventDateRefresh = Date()
+    @State private var escMonitor: Any?
+    @State private var escMonitorHostWindow: NSWindow?
 
     init(
         store: CRMStore,
@@ -114,6 +118,17 @@ struct MainSplitView: View {
                 .accessibilityLabel("Вперёд")
             }
 
+            if #available(macOS 26.0, *) {
+                ToolbarItem(placement: .primaryAction) {
+                    GlobalSearchField(store: store, searchState: globalSearchState)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .primaryAction) {
+                    GlobalSearchField(store: store, searchState: globalSearchState)
+                }
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     isShowingNewContact = true
@@ -162,6 +177,37 @@ struct MainSplitView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .background {
+            WindowFrameReader { _, frame in
+                if globalSearchState.rootWindowFrame != frame {
+                    globalSearchState.rootWindowFrame = frame
+                }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if globalSearchState.isDropdownPresented &&
+                !globalSearchState.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                GlobalSearchResultsPanel(searchState: globalSearchState) { result in
+                    store.openContactPreservingListAnchor(result.id, openedFromSearch: true)
+                    globalSearchState.clearSearch()
+                    globalSearchState.resignSearchFocus()
+                    store.isGlobalSearchPresented = false
+                }
+
+                .frame(width: GlobalSearchState.resultsWidth)
+                .offset(
+                    x: -globalSearchState.resultsTrailingInset,
+                    y: globalSearchState.resultsTopInset
+                )
+                .zIndex(100)
+            }
+        }
+        .onAppear {
+            installEscMonitor()
+        }
+        .onDisappear {
+            removeEscMonitor()
+        }
         .alert("Ошибка", isPresented: Binding(
             get: { store.lastErrorMessage != nil },
             set: { if !$0 { store.lastErrorMessage = nil } }
@@ -172,6 +218,48 @@ struct MainSplitView: View {
         } message: {
             Text(store.lastErrorMessage ?? "")
         }
+    }
+
+    private func installEscMonitor() {
+        guard escMonitor == nil else { return }
+        let hostWindow = NSApp.keyWindow
+            ?? NSApp.windows.first(where: \.isMainWindow)
+            ?? NSApp.windows.first
+        escMonitorHostWindow = hostWindow
+
+        escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard
+                event.keyCode == 53,
+                event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                let hostWindow,
+                event.window === hostWindow,
+                store.isViewingSearchResult,
+                !store.isGlobalSearchPresented,
+                hostWindow.attachedSheet == nil,
+                hostWindow.childWindows?.isEmpty != false
+            else {
+                return event
+            }
+
+            if let textView = hostWindow.firstResponder as? NSTextView,
+               textView.isEditable {
+                return event
+            }
+            if hostWindow.firstResponder is NSTextField {
+                return event
+            }
+
+            store.goBack()
+            return nil
+        }
+    }
+
+    private func removeEscMonitor() {
+        if let escMonitor {
+            NSEvent.removeMonitor(escMonitor)
+        }
+        escMonitor = nil
+        escMonitorHostWindow = nil
     }
 
     private var sidebar: some View {

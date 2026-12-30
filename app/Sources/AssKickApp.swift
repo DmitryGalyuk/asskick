@@ -76,6 +76,10 @@ struct AssKickApp: App {
         }
         .commands {
             CommandMenu("Navigate") {
+                Button("Find Contact…") {
+                    store.isGlobalSearchPresented = true
+                }
+
                 Button("Back") {
                     store.goBack()
                 }

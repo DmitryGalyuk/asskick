@@ -3,6 +3,62 @@ import GRDB
 @testable import AssKick
 
 extension AssKickCoreTests {
+    func testGlobalSearchMatchesPrefixesForEveryWord() throws {
+        guard case .created(let contact) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Elena Yurkova")
+        ), let contactId = contact.id else {
+            return XCTFail("Failed to create prefix-search contact")
+        }
+
+        let store = CRMStore(databaseManager: dbManager)
+        XCTAssertEqual(try store.searchGlobalContacts(query: "Elena Yu").map(\.id), [contactId])
+    }
+
+    func testGlobalSearchMatchesMidWordSubstringsAndPartialPhoneDigits() throws {
+        guard case .created(let contact) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Elena Yurkova", phone: "+48 555 123 987")
+        ), let contactId = contact.id else {
+            return XCTFail("Failed to create substring-search contact")
+        }
+
+        let store = CRMStore(databaseManager: dbManager)
+        XCTAssertEqual(try store.searchGlobalContacts(query: "lena urko").map(\.id), [contactId])
+        XCTAssertEqual(try store.searchGlobalContacts(query: "123").map(\.id), [contactId])
+    }
+
+    func testGlobalSearchNormalizesDiacriticsAndYoForPartialWords() throws {
+        guard case .created(let contact) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Zoë Ёлкина")
+        ), let contactId = contact.id else {
+            return XCTFail("Failed to create normalized-search contact")
+        }
+
+        let store = CRMStore(databaseManager: dbManager)
+        XCTAssertEqual(try store.searchGlobalContacts(query: "zoe ёлк").map(\.id), [contactId])
+    }
+
+    func testGlobalSearchFindsContactExcludedByActiveFilters() throws {
+        guard case .created(let contact) = try dedupService.saveOrMerge(
+            draft: ContactDraft(fullName: "Outside Filter", city: "Краков")
+        ), let contactId = contact.id else {
+            return XCTFail("Failed to create global-search contact")
+        }
+
+        let store = CRMStore(databaseManager: dbManager)
+        store.locationFilter = .subset([.value("Warsaw")])
+        store.stageFilter = .subset([.value(.client)])
+
+        let results = try store.searchGlobalContacts(query: "Outside")
+        XCTAssertEqual(results.map(\.id), [contactId])
+    }
+
+    func testFTSSearchIgnoresTokensThatNormalizeToEmpty() throws {
+        let results = try dbManager.dbWriter.read { db in
+            try dbManager.searchContactIDs(query: "☃️", in: db)
+        }
+        XCTAssertTrue(results.isEmpty)
+    }
+
     // 2. Duplicate detection by last 9 phone digits (95% confidence) and auto-merge
     func testPhoneLastNineDigitsMatchAndAutoMerge() throws {
         let initialDraft = ContactDraft(

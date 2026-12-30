@@ -6,29 +6,6 @@ extension ContactsTableView {
     var filterHeader: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                    TextField("Поиск по имени, нику, телефону, досье или чатам (FTS5)...", text: Bindable(store).listSearchText)
-                        .textFieldStyle(.plain)
-                    if !searchText.isEmpty {
-                        Button {
-                            searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                )
-
                 if hasActiveFilters {
                     Button {
                         let baseSQL: String?
@@ -40,7 +17,6 @@ extension ContactsTableView {
                         let sql = SmartListSQLService.buildFilterSQL(
                             sidebarSelection: store.sidebarSelection,
                             baseSmartListSQL: baseSQL,
-                            searchText: searchText,
                             hideDoNotDisturb: hideDoNotDisturb,
                             locationSelection: locationFilter,
                             relationshipSelection: relationshipFilter,
@@ -96,7 +72,7 @@ extension ContactsTableView {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(!hasActiveFilters)
-                .help("Сбросить поиск и все фильтры")
+                .help("Сбросить все фильтры")
             }
         }
         .padding(10)
@@ -355,7 +331,6 @@ extension ContactsTableView {
     }
 
     var hasActiveFilters: Bool {
-        !searchText.isEmpty ||
         locationFilter != .all ||
         relationshipFilter != .all ||
         stageFilter != .all ||
@@ -364,7 +339,6 @@ extension ContactsTableView {
     }
 
     func resetFilters() {
-        searchText = ""
         locationFilter = .all
         relationshipFilter = .all
         stageFilter = .all
@@ -376,7 +350,6 @@ extension ContactsTableView {
 struct ContactListFilterRequest: Hashable, Sendable {
     let revision: Int
     let sidebarSelection: SidebarSelection
-    let searchText: String
     let locationFilter: FilterSelection<String>
     let relationshipFilter: FilterSelection<RelationshipLevel>
     let stageFilter: FilterSelection<ContactStage>
@@ -393,9 +366,7 @@ enum ContactListFiltering {
         _ contacts: [ContactListItem],
         request: ContactListFilterRequest
     ) -> [ContactListItem]? {
-        let queryTokens = SearchNormalizer.queryTokens(from: request.searchText)
         if request.sidebarSelection == .allContacts,
-           queryTokens.isEmpty,
            request.locationFilter == .all,
            request.relationshipFilter == .all,
            request.stageFilter == .all,
@@ -425,9 +396,6 @@ enum ContactListFiltering {
                 break
             }
 
-            if !queryTokens.allSatisfy({ contact.searchBlob.contains($0) }) {
-                continue
-            }
 
             let location = Self.formattedLocation(country: contact.countryCode, city: contact.city)
             let locationValue = location.map(FilterValue.value) ?? .blank
